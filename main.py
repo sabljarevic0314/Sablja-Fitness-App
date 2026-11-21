@@ -1,4 +1,4 @@
-"""Sablja Calorie Counter - entry point.
+"""Sablja Fitness App - entry point.
 
 Run:  .venv\\Scripts\\python main.py
 """

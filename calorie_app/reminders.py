@@ -10,7 +10,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from .config import APP_NAME, UPDATE_REGISTRY_KEY
+from .config import APP_NAME, EXE_NAME, UPDATE_REGISTRY_KEY
 
 PRESETS = [
     ("Log breakfast", "08:30", "0123456"),
@@ -95,7 +95,7 @@ def installed_exe() -> str | None:
         try:
             with winreg.OpenKey(hive, UPDATE_REGISTRY_KEY) as k:
                 folder = winreg.QueryValueEx(k, "InstallDir")[0]
-                return f"{folder}\\sablja-calorie-counter.exe"
+                return f"{folder}\\{EXE_NAME}"
         except OSError:
             continue
     return None

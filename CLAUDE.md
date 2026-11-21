@@ -1,4 +1,4 @@
-# Sablja Calorie Counter
+# Sablja Fitness App
 
 Windows desktop calorie counter + fitness guide. Python 3.14 + Flet 1.1 (Flutter UI) + SQLite. Desktop layout
 on wide windows, phone-style layout in Mini mode / narrow windows. Light theme only (dark mode -> maybe v2).
@@ -19,7 +19,7 @@ SABLJA_START_VIEW=Fitness:weights:bench_press ...  # open on a page (Today, Fitn
 .venv/Scripts/python tools/preview_figures.py <dir> [filter]  # render exercise figures to PNG sheets to check them
 ```
 If `build/windows` exists, `flet run`/main.py uses that packaged exe as its client - delete it for dev runs.
-In VSCodium: F5 "Run Calorie Counter", Testing panel for pytest (.vscode/ configs).
+In VSCodium: F5 "Run Sablja Fitness App", Testing panel for pytest (.vscode/ configs).
 
 ## Ground rules (decided with the user)
 
@@ -111,7 +111,11 @@ calorie_app/
   body.py                    anatomy-chart bodies: width profiles -> silhouettes; muscle shapes in bone space (t, s)
                              always outlined, filled orange/peach when targeted; Catmull-Rom smoothing; hands, heads
   reminders.py               custom reminders: due(), Windows toast via PowerShell app id, start-with-Windows (Run key)
-  bodymap.py / figure_png.py front+back muscle map; Pillow rasteriser with lru_cache (PNG bytes for ft.Image)
+  bodymap.py                 muscle map = the user's reference chart (assets/bodymap, built by tools/build_bodymap.py)
+                             recoloured per exercise; region ids -> muscles in bodymap_regions.py
+  figure_png.py              step pictures, first match wins: assets/exercises3d/<key>_<step>.png (3D body render,
+                             2D equipment composited around it at the 3D hands via the .json joints) ->
+                             assets/exercises/<key>.png (3-panel art, split automatically) -> drawn 2D figure
   updates.py                 GitHub-release updater (sha256-verified installer download) + issue-report URLs
   ui/
     app.py                   Shell: window modes, NavigationRail (wide) / NavigationBar (narrow), wizard, seeding
@@ -130,7 +134,15 @@ calorie_app/
     settings.py              gear icon in the header (not a nav tab): reminders, updates, report bug/feature, donate, about
                              (sidebar 'Support the app' opens it with the Support card first)
 tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
-installer/setup.iss          Inno Setup script -> dist/SabljaCalorieCounter-Setup.exe (fixed name = update asset)
+installer/setup.iss          Inno Setup script -> dist/SabljaFitnessApp-Setup.exe (fixed name = update asset)
+tools/blender/               3D exercise bodies: Blender 5.3 + MPFB extension (CC0 human). render_exercises.py aims
+                             each MPFB bone along the 2D pose segments (poses stay defined in lifting.py), inverted-hull
+                             outline, muscles3d.py = muscle regions on the mesh (position + facing + skin weights),
+                             smooth per-vertex colour attributes. Re-render after pose/muscle edits:
+                             "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python
+                             tools/blender/render_exercises.py -- [key filters]   (~3 s/step), then
+                             .venv/Scripts/python tools/blender/shrink.py   (2x canvas, palette PNG, ~6 KB each)
+tools/exercise_prompts.py    docs/exercise_prompts.md - Gemini prompts per exercise ([--missing])
 tools/preview_figures.py     contact sheets of every exercise step (check drawings by eye after edits)
 tools/make_icon.py           generates assets/icon.png + icon.ico ("Sablja" = sabre-skewer across an S)
 data/                        app.db, raw/, photos/ - all gitignored (packaged app: %LOCALAPPDATA%)
@@ -179,15 +191,17 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 
 ## Release / packaging
 
-- Repo: github.com/sabljarevic0314/Sablja-Calorie-Counter (public). Licence = proprietary personal-use
+- Repo: github.com/sabljarevic0314/Sablja-Fitness-App (public). Licence = proprietary personal-use
   (same as Sablja Manga Reader). Donation links: `config.DONATE_LINKS` (heart button + Settings).
 - Version lives in 3 places: `config.APP_VERSION`, `pyproject.toml`, `installer/setup.iss` - bump together.
 - Build: Developer Mode must be on (Flutter plugin symlinks). In Git Bash set `PYTHONUTF8=1` or flet's
   rich output crashes on cp1252: `PYTHONUTF8=1 .venv/Scripts/flet build windows --yes --no-rich-output`,
-  then `ISCC.exe installer/setup.iss`. Release: tag `vX.Y.Z`, attach `SabljaCalorieCounter-Setup.exe`
+  then `ISCC.exe installer/setup.iss`. Release: tag `vX.Y.Z`, attach `SabljaFitnessApp-Setup.exe`
   (the updater matches that exact asset name and requires GitHub's sha256 digest).
-- Packaged app: data in %LOCALAPPDATA%\Sablja Calorie Counter (detected via FLET_APP_STORAGE_DATA);
-  installer writes HKCU|HKLM\Software\SabljaCalorieCounter\InstallDir -> enables in-app install.
+- Packaged app: data in %LOCALAPPDATA%\Sablja Fitness App (detected via FLET_APP_STORAGE_DATA);
+  renamed from "Sablja Calorie Counter" on 2026-11-21 (repo Sablja-Calorie-Counter -> Sablja-Fitness-App): config moves
+  the old %LOCALAPPDATA% folder on first start; installer keeps the same AppId so it upgrades the old install;
+  installer writes HKCU|HKLM\Software\SabljaFitnessApp\InstallDir -> enables in-app install.
 
 ## Status / roadmap
 

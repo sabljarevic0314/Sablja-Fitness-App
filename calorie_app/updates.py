@@ -23,7 +23,7 @@ from .config import (APP_VERSION, DATA_DIR, DB_PATH, GITHUB_API, REPO_URL, UPDAT
                      UPDATE_REGISTRY_KEY)
 
 ISSUE_KINDS = ["Bug", "Feature request", "Food data problem"]
-_UA = {"User-Agent": f"SabljaCalorieCounter/{APP_VERSION}", "Accept": "application/vnd.github+json"}
+_UA = {"User-Agent": f"SabljaFitnessApp/{APP_VERSION}", "Accept": "application/vnd.github+json"}
 
 
 def version_key(v: str) -> tuple[int, ...]:
@@ -80,7 +80,7 @@ def download_installer(info: dict, progress=None) -> Path:
     if not digest.startswith("sha256:"):
         raise RuntimeError("the release has no checksum - download it manually from the release page")
     tag = re.sub(r"[^0-9A-Za-z._-]+", "_", str(info.get("tag") or "latest"))
-    dest = Path(tempfile.gettempdir()) / f"SabljaCalorieCounter-Setup-{tag}.exe"
+    dest = Path(tempfile.gettempdir()) / f"SabljaFitnessApp-Setup-{tag}.exe"
     part = dest.with_suffix(".part")
     h = hashlib.sha256()
     total, done = int(asset.get("size") or 0), 0

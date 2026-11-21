@@ -177,7 +177,7 @@ def restore(db: Database, path: Path) -> None:
         with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(path) as z:
             names = z.namelist()
             if "app.db" not in names:
-                raise ValueError("That zip is not a Sablja Calorie Counter backup (app.db missing).")
+                raise ValueError("That zip is not a Sablja Fitness App backup (app.db missing).")
             z.extract("app.db", tmp)
             _restore_db(db, Path(tmp) / "app.db")
             for name in names:  # photos: only plain relative paths under photos/
@@ -197,7 +197,7 @@ def _restore_db(db: Database, path: Path) -> None:
     try:
         tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"foods", "log_entries", "settings"} <= tables:
-            raise ValueError("That file is not a Sablja Calorie Counter backup.")
+            raise ValueError("That file is not a Sablja Fitness App backup.")
         with db._lock:
             src.backup(db.conn)
     finally:

@@ -56,7 +56,7 @@ class OnboardingView:
     def _welcome(self) -> list[ft.Control]:
         return [
             ft.Image(src=(PROJECT_ROOT / "assets" / "icon.png").read_bytes(), width=120, height=120),
-            ft.Text("Sablja Calorie Counter uses official food databases (USDA, Health Canada, Anses, "
+            ft.Text("Sablja Fitness App uses official food databases (USDA, Health Canada, Anses, "
                     "UK CoFID, Japan MEXT ...) so the numbers you log are trustworthy."),
             hint("Your data stays on this computer."),
         ]

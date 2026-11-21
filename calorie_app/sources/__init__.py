@@ -22,7 +22,7 @@ from ..config import RAW_DIR
 from ..db import Database
 
 ProgressFn = Callable[[str], None]
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SabljaCalorieCounter/1.0"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SabljaFitnessApp/1.0"
 
 
 class FoodRecord(TypedDict, total=False):

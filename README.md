@@ -1,6 +1,6 @@
-# Sablja Calorie Counter
+# Sablja Fitness App
 
-Free calorie counter and food diary for Windows - no ads, no account, your data stays on your PC.
+Free calorie counter, food diary and fitness guide for Windows - no ads, no account, your data stays on your PC.
 Built on **official food-composition databases only**
 (USDA, Canadian Nutrient File, Ciqual, CoFID, MEXT, Taiwan FDA, FAO/INFOODS and more - 30,000+ foods).
 
@@ -20,10 +20,10 @@ Built on **official food-composition databases only**
 
 ## Install
 
-Download **`SabljaCalorieCounter-Setup.exe`** from the [latest release](../../releases/latest) and run it
+Download **`SabljaFitnessApp-Setup.exe`** from the [latest release](../../releases/latest) and run it
 (no admin rights needed). Windows SmartScreen may warn because the installer isn't code-signed:
 click *More info* -> *Run anyway*. Later versions install from inside the app: Settings -> Check for updates.
-User data is stored in `%LOCALAPPDATA%\Sablja Calorie Counter`. On first start the app downloads and
+User data is stored in `%LOCALAPPDATA%\Sablja Fitness App`. On first start the app downloads and
 imports USDA SR Legacy, then downloads the other databases in the background (~35 MB, needs internet).
 
 ## Run from source
@@ -40,7 +40,7 @@ Requires the Flutter SDK, Visual Studio Build Tools (C++ desktop workload) and I
 
 ```bash
 .venv/Scripts/flet build windows        # -> build/windows/
-ISCC.exe installer/setup.iss            # -> dist/SabljaCalorieCounter-Setup.exe
+ISCC.exe installer/setup.iss            # -> dist/SabljaFitnessApp-Setup.exe
 ```
 
 ## Bugs & ideas
