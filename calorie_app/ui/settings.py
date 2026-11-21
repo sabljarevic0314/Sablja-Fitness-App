@@ -8,6 +8,7 @@ import webbrowser
 
 import flet as ft
 
+from .. import reminders as rem
 from .. import updates
 from ..config import APP_VERSION, DATA_DIR, DONATE_LINKS, REPO_URL
 from .common import AppContext, card, columns, hint, page_body, section_title
@@ -33,12 +34,104 @@ class SettingsView:
 
     # ---- rendering ------------------------------------------------------------------------
     def refresh(self) -> None:
-        left = [self._updates_card(), self._report_card()]
+        left = [self._reminders_card(), self._updates_card(), self._report_card()]
         right = [self._support_card(), self._about_card()]
         if getattr(self, "support_first", False):  # opened from the sidebar's "Support the app"
             self.support_first = False
             left, right = [self._support_card(), *left], [self._about_card()]
         self.body.controls = [columns(self.ctx.wide, left, right, 3, 2), ft.Container(height=20)]
+
+    # ---- reminders -------------------------------------------------------------------------
+    def _reminders_card(self) -> ft.Container:
+        rows = []
+        for r in self.db.reminders():
+            rows.append(ft.Row([
+                ft.Switch(value=bool(r["enabled"]),
+                          on_change=lambda e, r=r: self._toggle_reminder(r, e.control.value)),
+                ft.Column([ft.Text(r["title"], weight=ft.FontWeight.W_600, size=13),
+                           hint(f"{r['time']} · {rem.days_text(r['days'])}")], spacing=0, expand=True),
+                ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Edit", on_click=lambda e, r=r: self._edit_reminder(r)),
+                ft.IconButton(ft.Icons.DELETE_OUTLINE, tooltip="Delete",
+                              on_click=lambda e, r=r: self._delete_reminder(r)),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        installed = rem.installed_exe() is not None and updates.is_installed()
+        auto = ft.Switch(label="Start Sablja Calorie Counter with Windows (so reminders work all day)",
+                         value=rem.autostart_enabled(), disabled=not installed,
+                         on_change=lambda e: self._autostart(e.control.value))
+        return card(
+            section_title("Reminders", ft.Icons.NOTIFICATIONS_ACTIVE,
+                          ft.FilledButton("Add reminder", icon=ft.Icons.ADD, on_click=lambda e: self._edit_reminder(None))),
+            *(rows or [hint("No reminders yet. Add your own - e.g. log breakfast at 8:30, drink water, weigh in, "
+                            "workout time.")]),
+            auto,
+            hint("Reminders appear as Windows notifications while the app is running."
+                 + ("" if installed else " Starting with Windows is available in the installed version.")),
+            ft.Row([ft.TextButton("Send a test notification", icon=ft.Icons.NOTIFICATIONS,
+                                  on_click=lambda e: rem.notify("Sablja Calorie Counter", "Reminders work!"))]),
+        )
+
+    def _toggle_reminder(self, r: dict, on: bool) -> None:
+        self.db.save_reminder(r["id"], r["title"], r["time"], r["days"], on)
+
+    def _delete_reminder(self, r: dict) -> None:
+        self.db.delete_reminder(r["id"])
+        self.refresh()
+        self.ctx.page.update()
+
+    def _autostart(self, on: bool) -> None:
+        if rem.set_autostart(on):
+            self.ctx.toast("The app will start with Windows" if on else "The app won't start with Windows")
+        else:
+            self.ctx.toast("Only available in the installed version.", error=True)
+
+    def _edit_reminder(self, r: dict | None) -> None:
+        title = ft.TextField(label="Reminder text", value=r["title"] if r else "", autofocus=True)
+        time_f = ft.TextField(label="Time (HH:MM)", value=r["time"] if r else "08:00", width=140)
+        days = set(r["days"] if r else "0123456")
+        chips = ft.Row(wrap=True, spacing=6)
+        error = ft.Text(color=ft.Colors.ERROR, size=12)
+
+        def draw_chips():
+            chips.controls = [ft.Container(
+                ft.Text(name, size=12, color=ft.Colors.WHITE if str(i) in days else None),
+                padding=ft.Padding.symmetric(horizontal=10, vertical=6), border_radius=14, ink=True,
+                bgcolor=ft.Colors.TEAL if str(i) in days else ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE),
+                on_click=lambda e, i=i: flip(i)) for i, name in enumerate(rem.DAY_NAMES)]
+
+        def flip(i):
+            days.symmetric_difference_update({str(i)})
+            draw_chips()
+            self.ctx.page.update()
+
+        def preset(t, tm, d):
+            title.value, time_f.value = t, tm
+            days.clear()
+            days.update(d)
+            draw_chips()
+            self.ctx.page.update()
+
+        def save(e):
+            tm = rem.valid_time(time_f.value)
+            if not (title.value or "").strip() or not tm or not days:
+                error.value = "Enter a text, a valid time (e.g. 08:30) and at least one day."
+                self.ctx.page.update()
+                return
+            self.db.save_reminder(r["id"] if r else None, title.value.strip(), tm, "".join(sorted(days)),
+                                  bool(r["enabled"]) if r else True)
+            self.ctx.page.pop_dialog()
+            self.refresh()
+            self.ctx.page.update()
+
+        draw_chips()
+        presets = [] if r else [ft.Text("Quick presets", size=12, weight=ft.FontWeight.W_500),
+                                ft.Row([ft.OutlinedButton(t, on_click=lambda e, t=t, tm=tm, d=d: preset(t, tm, d))
+                                        for t, tm, d in rem.PRESETS], wrap=True, spacing=6, run_spacing=6)]
+        self.ctx.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Edit reminder" if r else "New reminder"),
+            content=ft.Column([*presets, title, time_f, ft.Text("Days", size=12), chips, error],
+                              tight=True, width=440, spacing=10),
+            actions=[ft.TextButton("Cancel", on_click=lambda e: self.ctx.page.pop_dialog()),
+                     ft.FilledButton("Save", on_click=save)]))
 
     def _updates_card(self) -> ft.Container:
         auto = ft.Switch(label="Check for updates automatically on start (once a day)",
