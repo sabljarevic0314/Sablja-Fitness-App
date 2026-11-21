@@ -155,51 +155,108 @@ class WeightsView:
         self.refresh()
         self.ctx.page.update()
 
+    @property
+    def level(self) -> str:
+        lv = self.ctx.settings.get("lifting_level") or "Beginner"
+        return lv if lv in lf.LEVELS else "Beginner"
+
     def _plan_card(self) -> ft.Container:
         key = self.program_key
-        options = [ft.DropdownOption(p.key, p.name) for p in lf.PROGRAMS] + \
+        options = [ft.DropdownOption(p.key, p.title) for p in lf.PROGRAMS] + \
                   [ft.DropdownOption(FOCUS, "Single muscle group")]
         picker = ft.Dropdown(label="Program", value=key, options=options, dense=True, expand=True,
                              on_select=lambda e: self._set("lifting_program", e.control.value))
         controls: list[ft.Control] = [section_title("Workout plan", ft.Icons.CALENDAR_VIEW_WEEK), ft.Row([picker])]
+        level = self.level
+        guide = lf.LEVEL_GUIDE[level]
         if key == FOCUS:
             groups = ft.Dropdown(label="Muscle group", value=self.focus_group, dense=True, expand=True,
                                  options=[ft.DropdownOption(k, v) for k, v in lf.GROUPS.items()],
                                  on_select=lambda e: self._set("lifting_focus", e.control.value))
-            controls += [ft.Row([groups]), hint("Compound lifts first, then isolation work. 3-4 sets each.")]
+            controls += [ft.Row([groups]),
+                         hint("One muscle group, compound lifts first, then isolation work, 3-4 sets each. Use it "
+                              "to bring up a lagging muscle, or as an extra day next to another program.")]
             day = lf.focus_day(self.focus_group)
             title = day.name
         else:
             prog = lf.PROGRAM_BY_KEY[key]
-            controls += [hint(f"{prog.description}  ·  Level: {prog.level}"), self._week_row(prog)]
-            idx = prog.schedule[self.day_index]
-            day = prog.days[idx] if idx is not None else None
+            days, schedule = prog.plan(level)
+            controls += [self._level_picker(level), *self._program_info(prog, level, days)]
+            controls.append(self._week_row(days, schedule))
+            idx = schedule[self.day_index]
+            day = days[idx] if idx is not None else None
             title = (f"{DAYS[self.day_index]} - {day.name}" if day else f"{DAYS[self.day_index]} - Rest day")
             if self.day_index == date.today().weekday():
                 title = "Today - " + (day.name if day else "Rest day")
         controls.append(ft.Text(title, size=16, weight=ft.FontWeight.W_600))
         self.current_day = day
         if day is None:
-            controls.append(hint("Recovery is when muscles grow. A walk, mobility work or light cardio is great today."))
+            controls.append(hint("Rest days are when muscles repair and grow. A walk, mobility work or light "
+                                 "cardio is great today - and sleep 7-9 hours."))
         else:
+            if day.why:
+                controls.append(ft.Row([ft.Icon(ft.Icons.INFO_OUTLINE, size=16, color=ACCENT),
+                                        ft.Text(day.why, size=12, expand=True)],
+                                       vertical_alignment=ft.CrossAxisAlignment.START))
             controls += [exercise_tile(self.ctx, lf.BY_KEY[k], sets, i, self._saved)
                          for i, (k, sets) in enumerate(day.items, 1)]
             controls += [
-                hint("Warm up 5-10 min first. Rest 1-2 min between sets (2-3 min on heavy compound lifts). "
-                     "When you hit the top of the rep range in every set, add a little weight next time."),
+                hint(f"Warm up 5-10 min, then 1-2 light sets of the first lift. Rest: {guide.rest} "
+                     f"Effort: {guide.effort}"),
                 ft.Row([ft.OutlinedButton("Log this workout", icon=ft.Icons.ADD_TASK, on_click=self._log)],
                        alignment=ft.MainAxisAlignment.END),
             ]
         return card(*controls)
 
-    def _week_row(self, prog: lf.Program) -> ft.Row:
+    def _level_picker(self, level: str) -> ft.Control:
+        return ft.SegmentedButton(
+            segments=[ft.Segment(value=lv, label=ft.Text(lv)) for lv in lf.LEVELS], selected=[level],
+            on_change=lambda e: self._set("lifting_level", (list(e.control.selected) or [level])[0]))
+
+    def _program_info(self, prog: lf.Program, level: str, days: tuple) -> list[ft.Control]:
+        guide = lf.LEVEL_GUIDE[level]
+        n = prog.days_per_week(level)
+        week = [d for d in days if d.items]
+        minutes = round(sum(estimate_minutes(d) for d in week) / max(1, len(week)) / 5) * 5
+        chips = ft.Row([_chip(f"Best for: {prog.best_for}", LEVEL_COLOR.get(prog.best_for)),
+                        _chip(f"{n} days / week"), _chip(f"~{minutes} min / session"), _chip(prog.equipment)],
+                       wrap=True, spacing=6, run_spacing=6)
+
+        def para(label: str, text: str) -> ft.Text:
+            return ft.Text(spans=[ft.TextSpan(label + ": ", ft.TextStyle(weight=ft.FontWeight.W_600)),
+                                  ft.TextSpan(text)], size=12)
+
+        note = prog.notes[lf.LEVELS.index(level)]
+        details = ft.ExpansionTile(
+            title=ft.Text("Why this program, benefits & how to progress", size=13, weight=ft.FontWeight.W_500),
+            leading=ft.Icon(ft.Icons.SCHOOL_OUTLINED, color=ACCENT), dense=True,
+            controls=[ft.Container(ft.Column([
+                para("Who it's for", prog.who),
+                para("Why it works", prog.why),
+                ft.Text("Benefits", size=12, weight=ft.FontWeight.W_600),
+                *[ft.Row([ft.Icon(ft.Icons.CHECK, size=14, color=ft.Colors.GREEN_600),
+                          ft.Text(b, size=12, expand=True)], spacing=6) for b in prog.benefits],
+                ft.Text(f"{level} level", size=12, weight=ft.FontWeight.W_600),
+                para("You are here if", guide.who),
+                para("Volume", guide.volume),
+                para("Rest", guide.rest),
+                para("Effort", guide.effort),
+                para("Progression", guide.progress),
+                para("Deload", guide.deload),
+                *([para("For this program", note)] if note else []),
+                ft.Text("The days", size=12, weight=ft.FontWeight.W_600),
+                *[para(d.name, d.why) for d in days if d.why],
+            ], spacing=6, tight=True), padding=ft.Padding.only(left=12, right=8, bottom=8))])
+        return [ft.Text(prog.tagline, size=13), chips, details]
+
+    def _week_row(self, days: tuple, schedule: tuple) -> ft.Row:
         today = date.today().weekday()
         chips = []
         for i, name in enumerate(DAYS):
-            idx = prog.schedule[i]
-            label = prog.days[idx].name.split()[-1] if idx is not None else "Rest"
-            if idx is not None and len(prog.days[idx].name) <= 9:
-                label = prog.days[idx].name
+            idx = schedule[i]
+            label = days[idx].name.split()[-1] if idx is not None else "Rest"
+            if idx is not None and len(days[idx].name) <= 9:
+                label = days[idx].name
             sel = i == self.day_index
             chips.append(ft.Container(
                 ft.Column([ft.Text(name, size=11, weight=ft.FontWeight.BOLD,

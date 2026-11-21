@@ -106,16 +106,18 @@ calorie_app/
   food_import.py             any food table -> records: read_table (csv/xlsx/json), guess_mapping, convert (kJ, salt,
                              sodium unit, per serving), import_records (sources.write under 'My import: ...')
   exercise.py                cardio: 100 activities, Compendium METs (level / speed / watts tables), ACSM treadmill
-  lifting.py                 100 lifting exercises (poses via IK helpers P/up/F/lie/seated/hang), muscles, programs
+  lifting.py                 100 lifting exercises (old 2D poses = fallback only), muscles, programs: 12 programs x
+                             3 levels (LEVELS / LEVEL_GUIDE) written once as DayPlan(Slot(key, role, min_level,
+                             beginner=, advanced=, sets=)); Program.plan(level) -> (days, schedule). Each program
+                             and day has who/why/benefits text. Setting lifting_level.
   figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> joints -> primitives; props
   body.py                    anatomy-chart bodies: width profiles -> silhouettes; muscle shapes in bone space (t, s)
                              always outlined, filled orange/peach when targeted; Catmull-Rom smoothing; hands, heads
   reminders.py               custom reminders: due(), Windows toast via PowerShell app id, start-with-Windows (Run key)
   bodymap.py                 muscle map = the user's reference chart (assets/bodymap, built by tools/build_bodymap.py)
                              recoloured per exercise; region ids -> muscles in bodymap_regions.py
-  figure_png.py              step pictures, first match wins: assets/exercises3d/<key>_<step>.png (3D body render,
-                             2D equipment composited around it at the 3D hands via the .json joints) ->
-                             assets/exercises/<key>.png (3-panel art, split automatically) -> drawn 2D figure
+  figure_png.py              step pictures, first match wins: assets/exercises3d/<key>_<step>.png (complete 3D scene,
+                             put on white) -> assets/exercises/<key>.png (3-panel art) -> drawn 2D figure
   updates.py                 GitHub-release updater (sha256-verified installer download) + issue-report URLs
   ui/
     app.py                   Shell: window modes, NavigationRail (wide) / NavigationBar (narrow), wizard, seeding
@@ -135,13 +137,20 @@ calorie_app/
                              (sidebar 'Support the app' opens it with the Support card first)
 tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
 installer/setup.iss          Inno Setup script -> dist/SabljaFitnessApp-Setup.exe (fixed name = update asset)
-tools/blender/               3D exercise bodies: Blender 5.3 + MPFB extension (CC0 human). render_exercises.py aims
-                             each MPFB bone along the 2D pose segments (poses stay defined in lifting.py), inverted-hull
-                             outline, muscles3d.py = muscle regions on the mesh (position + facing + skin weights),
-                             smooth per-vertex colour attributes. Re-render after pose/muscle edits:
+tools/blender/               3D exercise pictures: Blender 5.3 + MPFB extension (CC0 human). Rebuilt 2026-11-21 after
+                             user feedback (broken limbs, invisible arms, flat 2D equipment, missing machines):
+                             rig3d.py = posing in 3D (ex frame: x forward, y left, z up, metres; pelvis + pitch/roll,
+                             spine/neck flexion, shoulder girdle, analytic two-bone IK with an elbow/knee pole so
+                             limbs only bend the anatomical way, grip correction until the closed hand sits on the
+                             bar, palm direction -> forearm twist, warnings for unreachable targets);
+                             equipment3d.py = real-proportion 3D bars/plates/dumbbells/benches/racks/cables/machines;
+                             exercises3d.py = one scene per exercise (camera az/el + 3 step functions (P, E));
+                             render_exercises.py = toon shading + Freestyle outlines (inner contours keep arms
+                             visible over the body), floor disc, one camera framing per exercise. Render:
                              "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python
-                             tools/blender/render_exercises.py -- [key filters]   (~3 s/step), then
-                             .venv/Scripts/python tools/blender/shrink.py   (2x canvas, palette PNG, ~6 KB each)
+                             tools/blender/render_exercises.py -- [keys] [--exact] [--k 2] [--out dir]  (~3 s/step,
+                             prints PROBLEMS - fix those in the specs), then .venv/Scripts/python tools/blender/shrink.py
+                             Check renders by eye (contact sheets) against real exercise references, every time.
 tools/exercise_prompts.py    docs/exercise_prompts.md - Gemini prompts per exercise ([--missing])
 tools/preview_figures.py     contact sheets of every exercise step (check drawings by eye after edits)
 tools/make_icon.py           generates assets/icon.png + icon.ico ("Sablja" = sabre-skewer across an S)
@@ -192,7 +201,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 ## Release / packaging
 
 - Repo: github.com/sabljarevic0314/Sablja-Fitness-App (public). Licence = proprietary personal-use
-  (same as Sablja Manga Reader). Donation links: `config.DONATE_LINKS` (heart button + Settings).
+  (same as Sablja Manga Reader). Donation links: `config.DONATE_LINKS` = Ko-fi https://ko-fi.com/sabljarevic (paid out to PayPal), heart button + Settings, README badge, .github/FUNDING.yml.
 - Version lives in 3 places: `config.APP_VERSION`, `pyproject.toml`, `installer/setup.iss` - bump together.
 - Build: Developer Mode must be on (Flutter plugin symlinks). In Git Bash set `PYTHONUTF8=1` or flet's
   rich output crashes on cp1252: `PYTHONUTF8=1 .venv/Scripts/flet build windows --yes --no-rich-output`,
@@ -222,5 +231,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   date picker on Today/Journal, sidebar Support button, saved meals, lifting sets + e1RM progress, reminders
   (migration v4: saved_meals, saved_meal_items, workout_sets, reminders).
 - User declined (2026-11-21): barcode lookup, body measurements, weekly summary, language, auto backups, fasting.
+- v1.1.0 (2026-11-21): 3D exercise pictures rebuilt (see tools/blender), 12 programs x 3 levels with
+  explanations, Ko-fi (config.DONATE_LINKS, .github/FUNDING.yml).
 - Next ideas: v2 = AI back + dark mode.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).

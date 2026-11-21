@@ -58,27 +58,21 @@ def _png(img: Image.Image) -> bytes:
 
 
 EXERCISE_ART = PROJECT_ROOT / "assets" / "exercises"   # optional <key>.png: 3 panels side by side, one per step
-BODY3D = PROJECT_ROOT / "assets" / "exercises3d"       # <key>_<step>.png + .json from tools/blender/render_exercises.py
+BODY3D = PROJECT_ROOT / "assets" / "exercises3d"       # <key>_<step>.png from tools/blender/render_exercises.py
 
 
 def _compose_3d(exercise_key: str, step: int, scale: float) -> Image.Image | None:
-    """2D equipment behind + the rendered 3D body + 2D equipment in front (attached to the 3D hands)."""
-    png, js = BODY3D / f"{exercise_key}_{step}.png", BODY3D / f"{exercise_key}_{step}.json"
-    if not png.exists() or not js.exists():
+    """The full 3D scene (body + equipment, rendered by tools/blender/render_exercises.py) on white."""
+    png = BODY3D / f"{exercise_key}_{step}.png"
+    if not png.exists():
         return None
-    import json
-    pose = lifting.BY_KEY[exercise_key].steps[step][1]
-    j = dict(figure.resolve(pose))
-    j.update({k: tuple(v) for k, v in json.loads(js.read_text()).items()})
-    back, front = figure._props(pose.props, j)
-    floor = [("line", 4, figure.GROUND + 3, figure.W - 4, figure.GROUND + 3, 3, figure.FLOOR)] if pose.floor else []
     w, h = round(figure.W * scale), round(figure.H * scale)
-    img = draw([figure._shift(p) for p in floor + back], scale=scale).convert("RGBA")
-    body_img = Image.open(png).convert("RGBA").resize((w, h), Image.LANCZOS)
-    img.alpha_composite(body_img)
-    if front:
-        img.alpha_composite(draw([figure._shift(p) for p in front], scale=scale, bg=None))
-    return img.convert("RGB")
+    img = Image.open(png).convert("RGBA")
+    if img.size != (w, h):
+        img = img.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h), "white")
+    out.alpha_composite(img)
+    return out.convert("RGB")
 
 
 def art_path(exercise_key: str) -> Path | None:

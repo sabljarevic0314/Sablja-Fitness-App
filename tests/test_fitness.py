@@ -64,9 +64,13 @@ def test_library_integrity():
         assert set(e.primary) <= set(lifting.MUSCLES) and set(e.secondary) <= set(lifting.MUSCLES), e.key
         assert len(e.steps) >= 3 and all(c.strip() for c, _ in e.steps), e.key
     for p in lifting.PROGRAMS:
-        assert len(p.schedule) == 7
-        assert all(i is None or 0 <= i < len(p.days) for i in p.schedule)
-        assert all(k in lifting.BY_KEY for d in p.days for k, _ in d.items)
+        assert p.who and p.why and p.benefits and all(d.why for d in p.plans), p.key
+        for level in lifting.LEVELS:
+            days, schedule = p.plan(level)
+            assert len(schedule) == 7, (p.key, level)
+            assert all(i is None or 0 <= i < len(days) for i in schedule), (p.key, level)
+            assert all(len(days[i].items) >= 3 for i in schedule if i is not None), (p.key, level)
+            assert all(k in lifting.BY_KEY and s.strip() for d in days for k, s in d.items), (p.key, level)
     for g in lifting.GROUPS:
         assert len(lifting.focus_day(g).items) >= 3, g
 
@@ -129,8 +133,10 @@ def test_fitness_views_construct(db, width):
     w = fv.weights
     for key in [p.key for p in lifting.PROGRAMS] + ["focus"]:
         db.set_setting("lifting_program", key)
-        for d in range(7):
-            w._pick_day(d)
+        for level in lifting.LEVELS:
+            db.set_setting("lifting_level", level)
+            for d in range(7):
+                w._pick_day(d)
     w._on_group("back")
     w._on_equipment(MagicMock(control=MagicMock(value="Barbell")))
     w._on_search(MagicMock(control=MagicMock(value="row")))
@@ -153,10 +159,10 @@ def test_split_generated_art_into_steps():
 
 
 def test_3d_body_renders_cover_every_step():
-    """tools/blender/render_exercises.py output: every step has a body layer + joints and composes."""
+    """tools/blender/render_exercises.py output: every step has a rendered 3D scene and composes on white."""
     from calorie_app.figure_png import BODY3D, _compose_3d
     missing = [f"{e.key}_{i}" for e in lifting.EXERCISES for i in range(len(e.steps))
-               if not (BODY3D / f"{e.key}_{i}.png").exists() or not (BODY3D / f"{e.key}_{i}.json").exists()]
+               if not (BODY3D / f"{e.key}_{i}.png").exists()]
     assert not missing, missing[:10]
     img = _compose_3d("bench_press", 0, 1.0)
     assert img is not None and img.size == (figure.W, figure.H)

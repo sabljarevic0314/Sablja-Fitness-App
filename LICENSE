@@ -1,4 +1,4 @@
-Sablja Calorie Counter - Proprietary License
+Sablja Fitness App - Proprietary License
 Copyright (c) 2026 Poznanovic. All rights reserved.
 
 THIS SOFTWARE IS NOT OPEN SOURCE.
@@ -33,3 +33,7 @@ machine from each official publisher (USDA, Health Canada, ANSES, UK OHID, Finni
 Institute for Health and Welfare, MEXT, Taiwan FDA, FAO/INFOODS and others), and every
 dataset stays under its publisher's own licence, which is shown in the app. The
 FAO/INFOODS tables may be used for private, non-commercial purposes only.
+
+The exercise illustrations are rendered from the MakeHuman / MPFB base human, which its
+authors release under CC0 (public domain); the illustrations themselves are part of this
+software and covered by this licence.
