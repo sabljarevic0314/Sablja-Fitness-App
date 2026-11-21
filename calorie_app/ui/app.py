@@ -305,8 +305,14 @@ async def main(page: ft.Page) -> None:
         name, _, sub = start.partition(":")
         names = [n for n, _ in NAV] + ["Settings"]
         if name in names:
+            sub, _, ex_key = sub.partition(":")
             if sub and name == "Fitness":
                 shell.fitness.tab = sub
             shell.select(names.index(name))
+            if ex_key:  # e.g. Fitness:weights:bench_press opens that exercise
+                from ..lifting import BY_KEY
+                from .lifting import open_exercise
+                open_exercise(ctx, BY_KEY[ex_key])
+                page.update()
     else:
         page.run_task(shell.settings.check_updates)  # silent, at most once a day

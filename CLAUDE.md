@@ -8,13 +8,14 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 
 ```bash
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python main.py                       # start (first run imports USDA SR Legacy, then setup wizard)
-.venv/Scripts/python -m pytest -q tests            # 46 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python main.py                       # start (first run loads seed/foods_seed.db, then setup wizard)
+.venv/Scripts/python tools/build_seed.py           # (re)build seed/foods_seed.db from data/raw - run before flet build
+.venv/Scripts/python -m pytest -q tests            # 54 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
 SABLJA_DATA_DIR=<dir> .venv/Scripts/python main.py # run against another data dir (demos/screenshots)
-SABLJA_START_VIEW=Fitness:weights ...main.py       # open on a page (Today, Fitness[:cardio|weights], ..., Settings)
+SABLJA_START_VIEW=Fitness:weights:bench_press ...  # open on a page (Today, Fitness[:cardio|weights[:exercise]], ..., Settings)
 .venv/Scripts/python tools/preview_figures.py <dir> [filter]  # render exercise figures to PNG sheets to check them
 ```
 If `build/windows` exists, `flet run`/main.py uses that packaged exe as its client - delete it for dev runs.
@@ -60,7 +61,12 @@ infoods.py parses the FAO/INFOODS-style tables with an explicit column map per t
 some sheets contain broken "original" columns (e.g. Cambodia kcal 476666666666667).
 Licences: FAO tables (WAFCT, Bangladesh, SMILING) = free for private/non-commercial use with acknowledgement -
 **commercial use of the app would need FAO permission** (copyright@fao.org). Taiwan = Open Government Data
-Licence v1.0. Never redistribute raw files; the app downloads them on the user's machine.
+Licence v1.0. **Bundling (decided 2026-11-21):** openly licensed sources (`Source.redistributable`: CC0, OGL,
+Etalab, CC BY-compatible) ship pre-imported in `seed/foods_seed.db` (tools/build_seed.py, ~9 MB, gitignored,
+packaged by flet build) and are copied in on first start (`sources.load_seed`, 0.2 s). FAO tables (non-commercial)
+are never redistributed - downloaded on the user's machine. Raw files are never redistributed.
+www.canada.ca resets connections from some networks (seen 2026-11-21) -> another reason CNF is bundled;
+`download()` retries 3x and raises a readable ConnectionError.
 `write()` clamps tiny negatives (-2..0 g, USDA carbs by difference) to 0 and drops implausible rows
 (`plausible()`: kcal 0-950, macros <= 112 g - CoFID sugar is 105 g as monosaccharide equivalents).
 
@@ -102,7 +108,9 @@ calorie_app/
   exercise.py                cardio: 100 activities, Compendium METs (level / speed / watts tables), ACSM treadmill
   lifting.py                 100 lifting exercises (poses via IK helpers P/up/F/lie/seated/hang), muscles, programs
   figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> joints -> primitives; props
-  body.py                    human silhouettes: width profiles per body part -> polygons, muscle lenses, heads
+  body.py                    anatomy-chart bodies: width profiles -> silhouettes; muscle shapes in bone space (t, s)
+                             always outlined, filled orange/peach when targeted; Catmull-Rom smoothing; hands, heads
+  reminders.py               custom reminders: due(), Windows toast via PowerShell app id, start-with-Windows (Run key)
   bodymap.py / figure_png.py front+back muscle map; Pillow rasteriser with lru_cache (PNG bytes for ft.Image)
   updates.py                 GitHub-release updater (sha256-verified installer download) + issue-report URLs
   ui/
@@ -113,12 +121,14 @@ calorie_app/
     today.py / add_food.py / custom_foods.py (label food, recipe, quick add)
     fitness.py               Fitness tab = SegmentedButton: cardio.py (calculator, log, budget switch) /
                              lifting.py (program week, today's workout, library, exercise dialog)
+    sets.py                  log sets (weight × reps, prefilled from last session), e1RM (Epley) chart, progress card
     calendar_view.py         month grid + day panel (food, workouts, journal stats + notes, photos, compare)
     journal.py               journal + shared photo_tile / view_photo / compare_photos dialogs
     insights.py              what-can-I-eat, rules, week vs week, calorie sources, nutrition quality, patterns, activity
     foods.py / import_dialog.py  databases with switches, own data, column-mapping import, export/backup
     goals.py
-    settings.py              gear icon in the header (not a nav tab): updates, report bug/feature, donate, about
+    settings.py              gear icon in the header (not a nav tab): reminders, updates, report bug/feature, donate, about
+                             (sidebar 'Support the app' opens it with the Support card first)
 tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
 installer/setup.iss          Inno Setup script -> dist/SabljaCalorieCounter-Setup.exe (fixed name = update asset)
 tools/preview_figures.py     contact sheets of every exercise step (check drawings by eye after edits)
@@ -194,7 +204,9 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   column-mapping food import; all databases auto-downloaded + on/off switches; calendar day panel with
   workouts/journal/photos/compare; richer Insights; cardio heart-rate (Keytel), steps, day picker, recents;
   fixed async-lambda buttons.
-- Next ideas: v2 = AI back + dark mode. Saved meals ("my usual breakfast"), body measurements, Windows
-  reminders, fasting timer, multiple profiles, Bosnian/Croatian/Serbian UI language, automatic weekly backups,
-  logging sets/weights per lifting exercise (progress tracking).
+- 2026-11-21 (2nd round): anatomy-chart figures (user's reference image), bundled seed DB + retrying downloads,
+  date picker on Today/Journal, sidebar Support button, saved meals, lifting sets + e1RM progress, reminders
+  (migration v4: saved_meals, saved_meal_items, workout_sets, reminders).
+- User declined (2026-11-21): barcode lookup, body measurements, weekly summary, language, auto backups, fasting.
+- Next ideas: v2 = AI back + dark mode.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).
