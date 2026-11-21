@@ -8,11 +8,12 @@ from pathlib import Path
 
 import flet as ft
 
-from .. import data_io, sources
+from .. import data_io, food_import, sources
 from ..db import SOURCE_LABEL, SOURCE_RECIPE
 from .add_food import food_subtitle, source_dropdown
 from .common import AppContext, card, columns, confirm, hint, page_body, section_title
 from .custom_foods import LabelFoodDialog, RecipeDialog
+from .import_dialog import ImportDialog
 
 _FAIL = object()  # returned by _run when the operation raised
 
@@ -32,43 +33,84 @@ class FoodsView:
     def refresh(self) -> None:
         counts = dict(self.ctx.db.foods_by_source())
         left = [self._databases_card(counts), self._browse_card()]
-        right = [self._own_card(SOURCE_RECIPE), self._own_card(SOURCE_LABEL), self._data_card()]
+        right = [self._user_sources_card(counts), self._own_card(SOURCE_RECIPE), self._own_card(SOURCE_LABEL),
+                 self._data_card()]
         self.body.controls = [self.busy, self.status, columns(self.ctx.wide, left, right, 3, 2), ft.Container(height=20)]
 
     def _databases_card(self, counts: dict[str, int]) -> ft.Container:
+        off = self.ctx.db.disabled_sources()
+        bg = getattr(self.ctx, "import_status", "")
         rows: list[ft.Control] = []
         for region in sources.REGIONS:
             rows.append(ft.Text(region, size=12, weight=ft.FontWeight.W_600, color=ft.Colors.ON_SURFACE_VARIANT))
             for s in (s for s in sources.SOURCES if s.region == region):
                 n = counts.get(s.label, 0)
                 if s.downloadable:
-                    btn = ft.OutlinedButton("Update" if n else "Download & import",
-                                            icon=ft.Icons.REFRESH if n else ft.Icons.DOWNLOAD,
-                                            on_click=lambda e, s=s: self._import_source(s.key))
+                    btn = ft.IconButton(ft.Icons.REFRESH if n else ft.Icons.DOWNLOAD,
+                                        tooltip="Download the latest version again" if n else "Download now",
+                                        on_click=lambda e, s=s: self.ctx.page.run_task(self._import_source, s.key))
                 else:
                     btn = ft.OutlinedButton("Import file ...", icon=ft.Icons.UPLOAD_FILE,
-                                            on_click=lambda e, s=s: self._import_manual(s.key))
-                rows.append(ft.Container(ft.Row([
-                    ft.Icon(ft.Icons.CHECK_CIRCLE if n else ft.Icons.RADIO_BUTTON_UNCHECKED, size=18,
-                            color=ft.Colors.GREEN_600 if n else ft.Colors.ON_SURFACE_VARIANT),
-                    ft.Column([
-                        ft.Text(f"{s.label}  ·  " + (f"{n:,} foods" if n else "not imported"),
-                                weight=ft.FontWeight.W_600),
-                        hint(f"{s.country} · {s.edition} · {s.notes}"),
-                        hint(f"Licence: {s.license}. Source: {s.attribution}"),
-                        *([hint(s.manual)] if s.manual and not n else []),
-                    ], spacing=2, expand=True),
-                    btn,
-                ], vertical_alignment=ft.CrossAxisAlignment.START), padding=ft.Padding.only(left=4, bottom=8)))
+                                            on_click=lambda e, s=s: self.ctx.page.run_task(self._import_manual, s.key))
+                state = (f"{n:,} foods" if n else
+                         ("downloading ..." if s.downloadable and bg else
+                          "not downloaded yet" if s.downloadable else "needs a manual download"))
+                rows.append(self._source_row(s.label, state, n, off, [
+                    hint(f"{s.country} · {s.edition} · {s.notes}"),
+                    hint(f"Licence: {s.license}. Source: {s.attribution}"),
+                    *([hint(s.manual)] if s.manual and not n else []),
+                ], btn))
         pref = ft.Dropdown(label="Preferred source (ranked first in search)", dense=True, expand=True,
                            value=self.ctx.settings.get("preferred_source") or "",
                            options=[ft.DropdownOption(key="", text="No preference")] +
-                                   [ft.DropdownOption(key=s.label, text=s.label) for s in sources.SOURCES
-                                    if counts.get(s.label)],
+                                   [ft.DropdownOption(key=lbl, text=lbl) for lbl, n in counts.items() if n],
                            on_select=lambda e: self.ctx.db.set_setting("preferred_source", e.control.value or ""))
-        return card(section_title("Official food databases", ft.Icons.VERIFIED),
-                    hint("Government and university food-composition tables. Values are per 100 g of edible food."),
+        return card(section_title("Food databases", ft.Icons.VERIFIED),
+                    hint("Government and university food-composition tables, downloaded automatically. "
+                         "Switch off any you don't want in search results. Values are per 100 g."),
+                    *([ft.Row([ft.ProgressRing(width=16, height=16), ft.Text(bg, size=12)])] if bg else []),
                     ft.Row([pref]), *rows)
+
+    def _source_row(self, label: str, state: str, n: int, off: set, details: list, action=None) -> ft.Container:
+        on = label not in off
+        sw = ft.Switch(value=on, disabled=not n, tooltip="Include in food search",
+                       on_change=lambda e, label=label: self._toggle_source(label, e.control.value))
+        return ft.Container(ft.Row([
+            sw,
+            ft.Column([ft.Text(f"{label}  ·  {state}", weight=ft.FontWeight.W_600,
+                               color=None if on or not n else ft.Colors.ON_SURFACE_VARIANT), *details],
+                      spacing=2, expand=True),
+            *([action] if action else []),
+        ], vertical_alignment=ft.CrossAxisAlignment.START), padding=ft.Padding.only(left=0, bottom=8))
+
+    def _toggle_source(self, label: str, on: bool) -> None:
+        self.ctx.db.set_source_enabled(label, on)
+        self.ctx.toast(f"{label} {'included in' if on else 'hidden from'} food search")
+
+    def _user_sources_card(self, counts: dict[str, int]) -> ft.Container:
+        off = self.ctx.db.disabled_sources()
+        rows = [self._source_row(SOURCE_RECIPE, f"{counts.get(SOURCE_RECIPE, 0):,} recipes", counts.get(SOURCE_RECIPE, 0),
+                                 off, [hint("Built from database foods.")]),
+                self._source_row(SOURCE_LABEL, f"{counts.get(SOURCE_LABEL, 0):,} foods", counts.get(SOURCE_LABEL, 0),
+                                 off, [hint("Copied from package labels.")])]
+        for label, n in sorted(counts.items()):
+            if label.startswith(food_import.IMPORT_PREFIX):
+                rows.append(self._source_row(label, f"{n:,} foods", n, off, [hint("Imported by you from a file.")],
+                                             ft.IconButton(ft.Icons.DELETE_OUTLINE, tooltip="Delete this import",
+                                                           on_click=lambda e, label=label: self._delete_source(label))))
+        return card(section_title("Your own data", ft.Icons.PERSON),
+                    *rows,
+                    ft.Row([ft.FilledButton("Import a food table ...", icon=ft.Icons.UPLOAD_FILE,
+                                            on_click=self._import_foods)]),
+                    hint("CSV, Excel or JSON from any app or spreadsheet - you match the columns before importing. "
+                         "Imported foods are always marked with their own source."))
+
+    def _delete_source(self, label: str) -> None:
+        def do():
+            n = self.ctx.db.delete_source(label)
+            self.ctx.toast(f"Deleted {n:,} foods from {label}")
+            self._done()
+        confirm(self.ctx, f"Delete {label}?", "Removes these foods. Days you already logged keep their values.", do)
 
     def _browse_card(self) -> ft.Container:
         self.search = ft.TextField(hint_text="Search all foods", prefix_icon=ft.Icons.SEARCH, dense=True,
@@ -126,14 +168,13 @@ class FoodsView:
             return ft.OutlinedButton(text, icon=icon, on_click=handler)
         return card(
             section_title("Import / export / backup", ft.Icons.BACKUP),
-            ft.Row([btn("Import foods (CSV/JSON)", ft.Icons.UPLOAD_FILE, self._import_foods)], wrap=True),
-            ft.Row([btn("Foods CSV", ft.Icons.DOWNLOAD, lambda e: self._export_foods(e, "csv")),
-                    btn("Foods JSON", ft.Icons.DOWNLOAD, lambda e: self._export_foods(e, "json")),
-                    btn("Log CSV", ft.Icons.DOWNLOAD, lambda e: self._export_log(e, "csv")),
-                    btn("Log JSON", ft.Icons.DOWNLOAD, lambda e: self._export_log(e, "json"))], wrap=True),
+            ft.Row([btn("Foods CSV", ft.Icons.DOWNLOAD, lambda e: self.ctx.page.run_task(self._export_foods, e, "csv")),
+                    btn("Foods JSON", ft.Icons.DOWNLOAD, lambda e: self.ctx.page.run_task(self._export_foods, e, "json")),
+                    btn("Log CSV", ft.Icons.DOWNLOAD, lambda e: self.ctx.page.run_task(self._export_log, e, "csv")),
+                    btn("Log JSON", ft.Icons.DOWNLOAD, lambda e: self.ctx.page.run_task(self._export_log, e, "json"))], wrap=True),
             ft.Row([btn("Back up everything", ft.Icons.BACKUP, self._backup),
                     btn("Restore backup", ft.Icons.RESTORE, self._restore)], wrap=True),
-            hint("A backup (.zip) contains foods, log, goals, journal and photos - not your API key."),
+            hint("A backup (.zip) contains everything: foods, food log, workouts, goals, journal and photos."),
         )
 
     # ---- helpers --------------------------------------------------------------------------
@@ -197,10 +238,19 @@ class FoodsView:
 
     # ---- import / export ------------------------------------------------------------------
     async def _import_foods(self, e) -> None:
-        path = await self._pick("Choose a foods file", ["csv", "json"])
-        if path and (n := await self._run("Importing foods ...", data_io.import_foods, self.ctx.db, path)) is not _FAIL:
-            self.ctx.toast(f"Imported {n:,} foods")
-            self._done()
+        path = await self._pick("Choose a food table", ["csv", "tsv", "txt", "xlsx", "json"])
+        if not path:
+            return
+        try:
+            dlg = ImportDialog(self.ctx, path, self._imported)
+        except Exception as err:
+            self.ctx.toast(f"Couldn't read {path.name}: {err}", error=True)
+            return
+        dlg.open()
+
+    def _imported(self, n: int, label: str) -> None:
+        self.ctx.toast(f"Imported {n:,} foods into {label}")
+        self._done()
 
     async def _export_foods(self, e, ext: str) -> None:
         path = await self._save_path("Export foods", f"foods.{ext}", ext)

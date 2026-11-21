@@ -5,6 +5,8 @@ Built on **official food-composition databases only**
 (USDA, Canadian Nutrient File, Ciqual, CoFID, MEXT, Taiwan FDA, FAO/INFOODS and more - 30,000+ foods).
 
 - Log meals by search, recipes, package labels or quick-add kcal
+- All official databases download automatically; switch any of them off. Import your own food table
+  (CSV, Excel or JSON from any app) by matching its columns
 - Goals from BMR/TDEE, calendar coloured by how close each day was to its target
 - Weight trend, journal with progress photos, insights
 - **Fitness**: calories-burned calculator for 100 activities (walking, running, cycling, swimming,
@@ -22,7 +24,7 @@ Download **`SabljaCalorieCounter-Setup.exe`** from the [latest release](../../re
 (no admin rights needed). Windows SmartScreen may warn because the installer isn't code-signed:
 click *More info* -> *Run anyway*. Later versions install from inside the app: Settings -> Check for updates.
 User data is stored in `%LOCALAPPDATA%\Sablja Calorie Counter`. On first start the app downloads and
-imports USDA SR Legacy (needs an internet connection); more databases can be added from the Foods page.
+imports USDA SR Legacy, then downloads the other databases in the background (~35 MB, needs internet).
 
 ## Run from source
 

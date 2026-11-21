@@ -67,20 +67,8 @@ class JournalView:
 
     def _photos_card(self) -> ft.Container:
         day_photos = self.ctx.db.photos(day=self.day)
-        tiles = []
-        for p in day_photos:
-            data = photos.read_thumb(p["file"])
-            tiles.append(ft.Container(
-                ft.Stack([
-                    ft.Image(src=data, width=150, height=150, fit=ft.BoxFit.COVER, border_radius=12) if data else
-                    ft.Container(ft.Icon(ft.Icons.BROKEN_IMAGE), width=150, height=150, alignment=ft.Alignment.CENTER),
-                    ft.Container(ft.Text(dict(KINDS)[p["kind"]], size=10, color=ft.Colors.WHITE),
-                                 bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK), padding=4, border_radius=6,
-                                 left=6, bottom=6),
-                ], width=150, height=150),
-                on_click=lambda e, p=p: self._view_photo(p), border_radius=12,
-            ))
-        progress_count = len(self.ctx.db.photos(kind="progress"))
+        tiles = [photo_tile(self.ctx, p, self._view_photo) for p in day_photos]
+        progress_count = len(self.ctx.db.photos())
         return card(
             section_title("Photos", ft.Icons.PHOTO_LIBRARY, ft.Row([
                 ft.TextButton("Compare progress", icon=ft.Icons.COMPARE, on_click=self._compare,
@@ -151,55 +139,99 @@ class JournalView:
                      ft.FilledButton("Add", on_click=save)]))
 
     def _view_photo(self, p: dict) -> None:
-        def delete():
-            photos.delete(self.ctx.db.delete_photo(p["id"]) or p["file"])
-            self.refresh()
-            self.ctx.data_changed()
-            self.ctx.page.update()
+        view_photo(self.ctx, p, self._photos_changed)
 
-        data = photos.read_full(p["file"])
-        self.ctx.page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"{dict(KINDS)[p['kind']]} · {date.fromisoformat(p['day']).strftime('%d %b %Y')}"),
-            content=ft.Column([
-                ft.Image(src=data, fit=ft.BoxFit.CONTAIN, width=720, height=520) if data else ft.Text("File missing"),
-                *([ft.Text(p["caption"])] if p.get("caption") else []),
-            ], tight=True),
-            actions=[ft.TextButton("Delete", icon=ft.Icons.DELETE_OUTLINE, style=ft.ButtonStyle(color=ft.Colors.ERROR),
-                                   on_click=lambda e: (self.ctx.page.pop_dialog(),
-                                                       confirm(self.ctx, "Delete photo?", "This removes the photo file.",
-                                                               delete))),
-                     ft.TextButton("Close", on_click=lambda e: self.ctx.page.pop_dialog())]))
+    def _photos_changed(self) -> None:
+        self.refresh()
+        self.ctx.data_changed()
+        self.ctx.page.update()
 
     def _compare(self, e) -> None:
-        progress = self.ctx.db.photos(kind="progress")
-        weights = dict(self.ctx.db.weights())
-        unit = self.ctx.settings.get("body_weight_unit", "kg")
-        opts = [ft.DropdownOption(key=str(p["id"]), text=date.fromisoformat(p["day"]).strftime("%d %b %Y"))
-                for p in progress]
-        by_id = {str(p["id"]): p for p in progress}
-        left_dd = ft.Dropdown(label="Before", options=opts, value=str(progress[0]["id"]), dense=True, width=200)
-        right_dd = ft.Dropdown(label="After", options=opts, value=str(progress[-1]["id"]), dense=True, width=200)
-        panes = ft.Row(spacing=12, alignment=ft.MainAxisAlignment.CENTER)
+        compare_photos(self.ctx)
 
-        def pane(pid: str) -> ft.Column:
-            p = by_id[pid]
-            w = weights.get(p["day"]) or next((kg for d, kg in sorted(weights.items(), reverse=True) if d <= p["day"]), None)
-            data = photos.read_full(p["file"], 1200)
-            return ft.Column([
-                ft.Image(src=data, width=380, height=500, fit=ft.BoxFit.CONTAIN) if data else ft.Text("missing"),
-                ft.Text(date.fromisoformat(p["day"]).strftime("%d %b %Y") +
-                        (f"  ·  {kg_to_display(w, unit)}" if w else ""), weight=ft.FontWeight.W_500),
-            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
-        def render(ev=None):
-            panes.controls = [pane(left_dd.value), pane(right_dd.value)]
-            if ev is not None:
-                self.ctx.page.update()
+# ---- shared photo dialogs (also used by the calendar) ------------------------------------------
+def photo_tile(ctx: AppContext, p: dict, on_click, size: int = 150) -> ft.Container:
+    data = photos.read_thumb(p["file"])
+    return ft.Container(
+        ft.Stack([
+            ft.Image(src=data, width=size, height=size, fit=ft.BoxFit.COVER, border_radius=12) if data else
+            ft.Container(ft.Icon(ft.Icons.BROKEN_IMAGE), width=size, height=size, alignment=ft.Alignment.CENTER),
+            ft.Container(ft.Text(dict(KINDS)[p["kind"]], size=10, color=ft.Colors.WHITE),
+                         bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK), padding=4, border_radius=6,
+                         left=6, bottom=6),
+        ], width=size, height=size),
+        on_click=lambda e: on_click(p), border_radius=12, tooltip=p.get("caption") or None,
+    )
 
-        left_dd.on_select = right_dd.on_select = render
-        render()
-        self.ctx.page.show_dialog(ft.AlertDialog(
-            title=ft.Row([ft.Icon(ft.Icons.COMPARE, color=ACCENT), ft.Text("Progress comparison")]),
-            content=ft.Column([ft.Row([left_dd, right_dd], alignment=ft.MainAxisAlignment.CENTER), panes],
-                              tight=True, scroll=ft.ScrollMode.AUTO),
-            actions=[ft.TextButton("Close", on_click=lambda ev: self.ctx.page.pop_dialog())]))
+
+def view_photo(ctx: AppContext, p: dict, on_change=None) -> None:
+    def delete():
+        photos.delete(ctx.db.delete_photo(p["id"]) or p["file"])
+        if on_change:
+            on_change()
+
+    def compare(e):
+        ctx.page.pop_dialog()
+        compare_photos(ctx, right_id=p["id"])
+
+    data = photos.read_full(p["file"])
+    ctx.page.show_dialog(ft.AlertDialog(
+        title=ft.Text(f"{dict(KINDS)[p['kind']]} · {date.fromisoformat(p['day']).strftime('%d %b %Y')}"),
+        content=ft.Column([
+            ft.Image(src=data, fit=ft.BoxFit.CONTAIN, width=720, height=520) if data else ft.Text("File missing"),
+            *([ft.Text(p["caption"])] if p.get("caption") else []),
+        ], tight=True),
+        actions=[ft.TextButton("Delete", icon=ft.Icons.DELETE_OUTLINE, style=ft.ButtonStyle(color=ft.Colors.ERROR),
+                               on_click=lambda e: (ctx.page.pop_dialog(),
+                                                   confirm(ctx, "Delete photo?", "This removes the photo file.",
+                                                           delete))),
+                 ft.TextButton("Compare with ...", icon=ft.Icons.COMPARE, on_click=compare,
+                               disabled=len(ctx.db.photos()) < 2),
+                 ft.TextButton("Close", on_click=lambda e: ctx.page.pop_dialog())]))
+
+
+def compare_photos(ctx: AppContext, left_id: int | None = None, right_id: int | None = None) -> None:
+    """Side-by-side comparison of any two photos (progress photos first), with the weight on each day."""
+    allp = ctx.db.photos()
+    if len(allp) < 2:
+        ctx.toast("Add at least two photos to compare.")
+        return
+    progress = [p for p in allp if p["kind"] == "progress"]
+    pool = sorted(allp, key=lambda p: (p["day"], p["id"]))
+    weights = dict(ctx.db.weights())
+    unit = ctx.settings.get("body_weight_unit", "kg")
+    opts = [ft.DropdownOption(key=str(p["id"]), text=date.fromisoformat(p["day"]).strftime("%d %b %Y") +
+                              f" · {dict(KINDS)[p['kind']]}") for p in pool]
+    by_id = {str(p["id"]): p for p in pool}
+    base = progress or pool
+    left = str(left_id) if left_id is not None else str(base[0]["id"])
+    right = str(right_id) if right_id is not None else str(base[-1]["id"])
+    if left == right:
+        left = next((str(p["id"]) for p in base if str(p["id"]) != right), left)
+    left_dd = ft.Dropdown(label="Before", options=opts, value=left, dense=True, width=230)
+    right_dd = ft.Dropdown(label="After", options=opts, value=right, dense=True, width=230)
+    panes = ft.Row(spacing=12, alignment=ft.MainAxisAlignment.CENTER)
+
+    def pane(pid: str) -> ft.Column:
+        p = by_id[pid]
+        w = weights.get(p["day"]) or next((kg for d, kg in sorted(weights.items(), reverse=True) if d <= p["day"]), None)
+        data = photos.read_full(p["file"], 1200)
+        return ft.Column([
+            ft.Image(src=data, width=380, height=500, fit=ft.BoxFit.CONTAIN) if data else ft.Text("missing"),
+            ft.Text(date.fromisoformat(p["day"]).strftime("%d %b %Y") +
+                    (f"  ·  {kg_to_display(w, unit)}" if w else ""), weight=ft.FontWeight.W_500),
+        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+
+    def render(ev=None):
+        panes.controls = [pane(left_dd.value), pane(right_dd.value)]
+        if ev is not None:
+            ctx.page.update()
+
+    left_dd.on_select = right_dd.on_select = render
+    render()
+    ctx.page.show_dialog(ft.AlertDialog(
+        title=ft.Row([ft.Icon(ft.Icons.COMPARE, color=ACCENT), ft.Text("Photo comparison")]),
+        content=ft.Column([ft.Row([left_dd, right_dd], alignment=ft.MainAxisAlignment.CENTER, wrap=True), panes],
+                          tight=True, scroll=ft.ScrollMode.AUTO),
+        actions=[ft.TextButton("Close", on_click=lambda ev: ctx.page.pop_dialog())]))

@@ -188,6 +188,37 @@ class Shell:
             self.apply_window_mode("normal")
 
 
+async def download_missing_sources(ctx: AppContext, shell: "Shell") -> None:
+    """Fetch every downloadable official database that isn't imported yet (each ~1-6 MB), one by one."""
+    if os.environ.get("SABLJA_NO_AUTO_DOWNLOAD"):
+        return
+    have = dict(ctx.db.foods_by_source())
+    missing = [s for s in sources.SOURCES if s.downloadable and not have.get(s.label)]
+    if not missing:
+        return
+    failed: list[str] = []
+
+    def refresh_foods():
+        if shell.views and shell.views[shell.index] is getattr(shell, "foods", None):
+            shell.foods.refresh()
+        ctx.page.update()
+
+    for i, src in enumerate(missing, 1):
+        ctx.import_status = f"Downloading food databases {i}/{len(missing)}: {src.label} ..."
+        refresh_foods()
+        try:
+            await asyncio.to_thread(sources.import_source, ctx.db, src.key, None, lambda m: None)
+        except Exception:  # offline / site down: try again next start, the button still works
+            failed.append(src.label)
+    ctx.import_status = ""
+    refresh_foods()
+    done = len(missing) - len(failed)
+    if done:
+        ctx.toast(f"Added {done} food database(s) - {ctx.db.food_count():,} foods available")
+    if failed:
+        ctx.toast(f"Couldn't download: {', '.join(failed)}. Will retry next start.", error=True)
+
+
 async def main(page: ft.Page) -> None:
     page.title = "Sablja Calorie Counter"
     page.window.icon = str(PROJECT_ROOT / "assets" / "icon.ico")  # regenerate with tools/make_icon.py
@@ -225,6 +256,7 @@ async def main(page: ft.Page) -> None:
             ctx.toast(f"Couldn't load USDA data ({err}). Import it from the Foods tab.", error=True)
         page.controls.clear()
 
+    page.run_task(download_missing_sources, ctx, shell)  # the other official databases, in the background
     if settings.get("onboarded") != "1":
         page.add(OnboardingView(ctx, shell.after_setup).control)
         page.update()

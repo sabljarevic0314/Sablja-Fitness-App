@@ -66,14 +66,17 @@ class CardioForm:
     """Activity picker + inputs + live result. `self.control` is a Column; `save()` logs it."""
 
     def __init__(self, ctx: AppContext, day: date, on_saved: Callable[[], None], compact: bool = False,
-                 activity_key: str = "walk"):
+                 activity_key: str = "walk", minutes: float = 30):
         self.ctx, self.day, self.on_saved = ctx, day, on_saved
         s = ctx.settings
+        self.sex = s.get("sex", "male")
+        self.age = num(s.get("age"), 30) or 30
         self.imperial = s.get("units") == "imperial"
         self.weight_kg = num(s.get("weight_kg"), 75) or 75
         self.activity: ex.Activity = ex.BY_KEY.get(activity_key, ex.BY_KEY["walk"])
 
-        self.search = ft.TextField(prefix_icon=ft.Icons.SEARCH, hint_text="Search 100 activities ...", dense=True,
+        self.search = ft.TextField(prefix_icon=ft.Icons.SEARCH, hint_text=f"Search {len(ex.ACTIVITIES)} activities ...",
+                                   dense=True,
                                    on_change=lambda e: self._fill_list(), expand=True)
         self.category = ft.Dropdown(value=ALL, dense=True, width=210, on_select=lambda e: self._fill_list(),
                                     options=[ft.DropdownOption(c, c) for c in [ALL, *ex.CATEGORIES]])
@@ -87,7 +90,27 @@ class CardioForm:
                                      on_change=lambda e: self._from_distance())
         self.power = number_field("Power", None, "W", width=150, on_change=lambda e: self._calc())
         self.incline = number_field("Incline", 0, "%", width=120, on_change=lambda e: self._calc())
-        self.minutes = number_field("Duration", 30, "min", width=150, on_change=lambda e: self._on_minutes())
+        self.minutes = number_field("Duration", minutes, "min", width=150, on_change=lambda e: self._on_minutes())
+        self.steps = number_field("Steps", 8000, "", width=150, on_change=lambda e: self._on_steps())
+        self.hr = number_field("Avg heart rate (optional)", None, "bpm", width=200, on_change=lambda e: self._calc())
+        days = [date.today() - timedelta(days=i) for i in range(8)]
+        if day not in days:
+            days.insert(0, day)
+        names = {0: "Today", 1: "Yesterday"}
+        self.day_pick = ft.Dropdown(label="Day", value=day.isoformat(), dense=True, width=170,
+                                    options=[ft.DropdownOption(d.isoformat(), names.get((date.today() - d).days,
+                                                                                         d.strftime("%a %d %b")))
+                                             for d in days],
+                                    on_select=self._on_day)
+        recent = [r["activity_key"] for r in ctx.db.query(
+            "SELECT activity_key, MAX(id) AS last FROM exercise_log GROUP BY activity_key ORDER BY last DESC LIMIT 6")
+            if r["activity_key"] in ex.BY_KEY]
+        self.recent = ft.Row([ft.Container(
+            ft.Row([ft.Icon(_icon(ex.BY_KEY[k].icon), size=14), ft.Text(ex.BY_KEY[k].name, size=12)], spacing=4,
+                   tight=True),
+            padding=ft.Padding.symmetric(horizontal=10, vertical=5), border_radius=14,
+            bgcolor=ft.Colors.with_opacity(0.08, ACCENT), ink=True,
+            on_click=lambda e, k=k: self._pick(ex.BY_KEY[k])) for k in recent], wrap=True, spacing=6, run_spacing=6)
         w_disp = self.weight_kg * LB_PER_KG if self.imperial else self.weight_kg
         self.weight = number_field("Your weight", round(w_disp, 1), "lb" if self.imperial else "kg", width=150,
                                    on_change=lambda e: self._calc())
@@ -99,6 +122,7 @@ class CardioForm:
         self.save_btn = ft.FilledButton("Log workout", icon=ft.Icons.CHECK, on_click=self.save)
 
         self.control = ft.Column([
+            *([hint("Recent"), self.recent] if recent else []),
             ft.Row([self.search, self.category], wrap=False, spacing=8),
             ft.Container(self.list, border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT), border_radius=10),
             ft.Container(height=4),
@@ -141,7 +165,11 @@ class CardioForm:
             self.speed.value = f"{v:.1f}"
             self.distance.value = ""
             fields = [self.speed, self.distance] + ([self.incline] if a.kind == "treadmill" else [])
-        self.inputs.controls = [*fields, self.minutes, self.weight]
+        if a.kind == "steps":
+            fields = [self.steps]
+            self._on_steps(update=False)
+        hr = [] if a.kind == "steps" else [self.hr]
+        self.inputs.controls = [self.day_pick, *fields, self.minutes, self.weight, *hr]
         self._calc()
 
     # ---- maths ----------------------------------------------------------------------------
@@ -156,6 +184,20 @@ class CardioForm:
         if d and m and d > 0 and m > 0:
             self.speed.value = f"{d / (m / 60):.1f}"
         self._calc()
+
+    def _on_steps(self, update: bool = True) -> None:
+        st = num(self.steps.value)
+        if st and st > 0:
+            self.minutes.value = f"{ex.steps_minutes(st):.0f}"
+        if update:
+            self._calc()
+
+    def _on_day(self, e) -> None:
+        self.day = date.fromisoformat(e.control.value)
+
+    def _hr(self) -> float | None:
+        v = num(self.hr.value)
+        return v if v and 60 <= v <= 220 and self.activity.kind != "steps" else None
 
     def _on_minutes(self) -> None:
         if (self.distance.value or "").strip():
@@ -175,6 +217,10 @@ class CardioForm:
             value = num(self.power.value)
             if not value or value <= 0:
                 return None
+        elif a.kind == "steps":
+            value = num(self.steps.value)
+            if not value or value <= 0:
+                return None
         minutes = num(self.minutes.value)
         w = num(self.weight.value)
         if not minutes or minutes <= 0 or not w or w <= 0:
@@ -182,6 +228,8 @@ class CardioForm:
         kg = w / LB_PER_KG if self.imperial else w
         incline = num(self.incline.value, 0) or 0
         met = ex.met_for(a, level, value, incline)
+        if (hr := self._hr()) is not None:   # heart-rate based estimate replaces the MET table
+            met = max(1.0, ex.keytel_kcal_per_min(hr, kg, self.age, self.sex) * 60 / kg)
         return level, value, incline, minutes, kg, met
 
     def _calc(self) -> None:
@@ -192,7 +240,8 @@ class CardioForm:
         else:
             level, value, incline, minutes, kg, met = v
             self.result.value = f"{ex.kcal_burned(met, kg, minutes):.0f}"
-            self.result_sub.value = (f"MET {met:.1f}  ·  {ex.net_kcal(met, kg, minutes):.0f} kcal above what you'd burn "
+            basis = "from your heart rate (Keytel formula)" if self._hr() else f"MET {met:.1f}"
+            self.result_sub.value = (f"{basis}  ·  {ex.net_kcal(met, kg, minutes):.0f} kcal above what you'd burn "
                                      f"resting  ·  {ex.kcal_burned(met, kg, 60):.0f} kcal per hour")
             self.save_btn.disabled = False
         self._update()
@@ -209,7 +258,10 @@ class CardioForm:
             return False
         level, value, incline, minutes, kg, met = v
         a = self.activity
-        self.ctx.db.add_exercise(self.day, a.key, a.name, ex.describe(a, level, value, incline, self.imperial),
+        detail = ex.describe(a, level, value, incline, self.imperial)
+        if (hr := self._hr()) is not None:
+            detail += f", avg HR {hr:.0f}"
+        self.ctx.db.add_exercise(self.day, a.key, a.name, detail,
                                  minutes, met, kg, ex.kcal_burned(met, kg, minutes), ex.net_kcal(met, kg, minutes),
                                  bool(self.in_budget.value))
         self.ctx.toast(f"Logged {a.name}: {ex.kcal_burned(met, kg, minutes):.0f} kcal")
@@ -218,9 +270,10 @@ class CardioForm:
 
 
 class CardioDialog:
-    def __init__(self, ctx: AppContext, day: date, on_saved: Callable[[], None], activity_key: str = "walk"):
-        self.ctx, self.day = ctx, day
-        self.form = CardioForm(ctx, day, on_saved, compact=True, activity_key=activity_key)
+    def __init__(self, ctx: AppContext, day: date, on_saved: Callable[[], None], activity_key: str = "walk",
+                 minutes: float = 30, title: str | None = None):
+        self.ctx, self.day, self.title = ctx, day, title
+        self.form = CardioForm(ctx, day, on_saved, compact=True, activity_key=activity_key, minutes=minutes)
         self.on_saved = on_saved
 
     def open(self) -> None:
@@ -230,7 +283,7 @@ class CardioDialog:
 
         self.form.save_btn.on_click = save
         self.ctx.page.show_dialog(ft.AlertDialog(
-            title=ft.Text(f"Log activity - {self.day:%a %d %b}"),
+            title=ft.Text(self.title or "Log activity"),
             content=ft.Container(ft.Column([self.form.control], scroll=ft.ScrollMode.AUTO), width=560),
             actions=[ft.TextButton("Cancel", on_click=lambda e: self.ctx.page.pop_dialog()), self.form.save_btn]))
 

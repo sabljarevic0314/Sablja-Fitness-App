@@ -145,7 +145,7 @@ def export_log(db: Database, path: Path, start: date | None = None, end: date | 
 # ---- full backup --------------------------------------------------------------------------
 def backup(db: Database, path: Path) -> None:
     """Full backup. .zip (default): database + journal photos. .db: database only.
-    API keys live outside the DB and are never included."""
+    The database holds everything (foods, log, workouts, settings, journal); photos are files next to it."""
     path = Path(path)
     if path.suffix.lower() != ".zip":
         _backup_db(db, path)

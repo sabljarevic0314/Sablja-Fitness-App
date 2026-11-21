@@ -18,6 +18,14 @@ def draw(prims, w: int = figure.W, h: int = figure.H, scale: float = 1.0, bg: st
     d = ImageDraw.Draw(img)
     for p in prims:
         kind = p[0]
+        if kind == "poly":
+            pts = [(x * k, y * k) for x, y in p[1]]
+            if len(pts) >= 3:
+                if len(p) > 3 and p[3]:
+                    d.polygon(pts, fill=p[2], outline=p[3], width=max(1, int(p[4] * k)))
+                else:
+                    d.polygon(pts, fill=p[2])
+            continue
         if kind in ("cap", "line"):
             _, x1, y1, x2, y2, wd, col = p
             d.line([(x1 * k, y1 * k), (x2 * k, y2 * k)], fill=col, width=max(1, int(wd * k)))

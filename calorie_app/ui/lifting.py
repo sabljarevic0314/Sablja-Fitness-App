@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import flet as ft
@@ -22,6 +23,15 @@ def _chip(text: str, color=None) -> ft.Container:
                         border=ft.Border.all(1, color or ft.Colors.OUTLINE_VARIANT))
 
 
+def estimate_minutes(day: lf.Day) -> int:
+    """Session length from the plan: ~2.5 min per set (work + rest) plus 10 min warm-up, rounded to 5."""
+    sets = 0
+    for _, scheme in day.items:
+        m = re.match(r"\s*(\d+)", scheme)
+        sets += int(m.group(1)) if m else 3
+    return int(round((10 + sets * 2.5) / 5) * 5)
+
+
 def muscles_text(e: lf.Exercise) -> str:
     out = ", ".join(lf.MUSCLES[m] for m in e.primary)
     if e.secondary:
@@ -32,12 +42,12 @@ def muscles_text(e: lf.Exercise) -> str:
 def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> None:
     """Detail dialog: muscle map + numbered steps (figures) + tips."""
     wide = ctx.wide
-    step_scale = 0.9 if wide else 0.72
+    step_scale = 1.05 if wide else 0.76
     steps = []
     for i, (caption, _) in enumerate(e.steps):
         steps.append(ft.Container(ft.Column([
             ft.Stack([
-                ft.Image(src=step_png(e.key, i, step_scale), width=240 * step_scale, height=238 * step_scale),
+                ft.Image(src=step_png(e.key, i, step_scale * 2), width=240 * step_scale, height=238 * step_scale),
                 ft.Container(ft.Text(str(i + 1), color=ft.Colors.WHITE, weight=ft.FontWeight.BOLD, size=13),
                              bgcolor=ORANGE, width=24, height=24, border_radius=12, alignment=ft.Alignment.CENTER,
                              left=4, top=4),
@@ -50,7 +60,7 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> N
     content = ft.Column([
         ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
         ft.Row([
-            ft.Image(src=bodymap_png(e.primary, e.secondary, 0.62), width=240 * 0.62, height=238 * 0.62),
+            ft.Image(src=bodymap_png(e.primary, e.secondary, 1.6), width=240 * 0.8, height=238 * 0.8),
             ft.Column([
                 ft.Row([ft.Container(width=12, height=12, bgcolor=ORANGE, border_radius=6),
                         ft.Text("Main: " + ", ".join(lf.MUSCLES[m] for m in e.primary), size=12, expand=True)]),
@@ -67,12 +77,12 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> N
         hint("Figures are simplified guides. Learn heavy lifts with light weight first, and stop if anything hurts."),
     ], spacing=10, scroll=ft.ScrollMode.AUTO, tight=True)
     ctx.page.show_dialog(ft.AlertDialog(
-        title=ft.Text(e.name), content=ft.Container(content, width=820 if wide else 420, height=640 if wide else 560),
+        title=ft.Text(e.name), content=ft.Container(content, width=900 if wide else 420, height=700 if wide else 580),
         actions=[ft.FilledButton("Close", on_click=lambda ev: ctx.page.pop_dialog())]))
 
 
 def exercise_tile(ctx: AppContext, e: lf.Exercise, sets: str | None = None, index: int | None = None) -> ft.Container:
-    thumb = ft.Image(src=step_png(e.key, min(1, len(e.steps) - 1), 0.36), width=240 * 0.36, height=238 * 0.36)
+    thumb = ft.Image(src=step_png(e.key, min(1, len(e.steps) - 1), 0.84), width=240 * 0.42, height=238 * 0.42)
     title = f"{index}. {e.name}" if index else e.name
     return ft.Container(ft.Row([
         ft.Container(thumb, border_radius=8, bgcolor=ft.Colors.WHITE, border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT)),
@@ -143,6 +153,7 @@ class WeightsView:
             if self.day_index == date.today().weekday():
                 title = "Today - " + (day.name if day else "Rest day")
         controls.append(ft.Text(title, size=16, weight=ft.FontWeight.W_600))
+        self.current_day = day
         if day is None:
             controls.append(hint("Recovery is when muscles grow. A walk, mobility work or light cardio is great today."))
         else:
@@ -178,7 +189,10 @@ class WeightsView:
 
     def _log(self, e) -> None:
         from .cardio import CardioDialog
-        CardioDialog(self.ctx, date.today(), self.ctx.data_changed, activity_key="weights").open()
+        day = self.current_day
+        minutes = estimate_minutes(day) if day else 45
+        CardioDialog(self.ctx, date.today(), self.ctx.data_changed, activity_key="weights", minutes=minutes,
+                     title=f"Log workout - {day.name}" if day else None).open()
 
     def _library_card(self) -> ft.Container:
         search = ft.TextField(prefix_icon=ft.Icons.SEARCH, hint_text=f"Search {len(lf.EXERCISES)} exercises ...",

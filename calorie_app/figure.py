@@ -17,16 +17,18 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from . import body
+from .body import OW
+
 W, H = 240, 238          # drawing space (pose coordinates are shifted down by TOP so overhead
 GROUND = 190             # arms fit; poses use y in about -20..210 with the floor at GROUND)
 TOP = 28
 
 LEN = {"torso": 50, "neck": 8, "head": 10, "ua": 33, "fa": 28, "hand": 8, "th": 45, "sh": 44, "foot": 13}
-WID = {"torso": 25, "neck": 9, "ua": 11, "fa": 9, "th": 16, "sh": 11, "foot": 6}
 
 BODY = "#FFFFFF"
-BODY_FAR = "#E9EEF1"
-OUTLINE = "#4F5B62"
+BODY_FAR = "#DDE4E8"
+OUTLINE = body.OUTLINE
 PRIMARY = "#FF7A00"
 SECONDARY = "#FFC08A"
 EQUIP = "#8D9BA3"
@@ -101,35 +103,8 @@ def resolve(p: Pose) -> dict[str, tuple[float, float]]:
     return fn(p, GROUND - low)
 
 
-# ---- muscles --------------------------------------------------------------------------------
-# muscle -> [(segment, t0, t1, side, width_fraction)]; side +1 anterior, -1 posterior, 0 centred.
-REGIONS: dict[str, list[tuple[str, float, float, int, float]]] = {
-    "chest": [("torso", 0.6, 0.88, 1, 0.5)],
-    "front_delts": [("ua", 0.0, 0.3, 1, 0.75)],
-    "side_delts": [("ua", 0.0, 0.3, 0, 0.9)],
-    "rear_delts": [("ua", 0.0, 0.3, -1, 0.75)],
-    "biceps": [("ua", 0.35, 0.9, 1, 0.55)],
-    "triceps": [("ua", 0.3, 0.9, -1, 0.6)],
-    "forearms": [("fa", 0.1, 0.75, 0, 0.85)],
-    "abs": [("torso", 0.12, 0.6, 1, 0.42)],
-    "obliques": [("torso", 0.15, 0.55, 0, 0.35)],
-    "lats": [("torso", 0.35, 0.78, -1, 0.5)],
-    "upper_back": [("torso", 0.62, 0.88, -1, 0.45)],
-    "traps": [("torso", 0.86, 1.0, -1, 0.5), ("neck", 0.0, 0.6, -1, 0.6)],
-    "lower_back": [("torso", 0.05, 0.42, -1, 0.4)],
-    "glutes": [("th", -0.05, 0.28, -1, 0.75)],
-    "hip_flexors": [("th", 0.0, 0.25, 1, 0.55)],
-    "quads": [("th", 0.22, 0.9, 1, 0.6)],
-    "hamstrings": [("th", 0.3, 0.88, -1, 0.55)],
-    "adductors": [("th", 0.15, 0.6, 0, 0.35)],
-    "abductors": [("th", -0.02, 0.2, 0, 0.6)],
-    "calves": [("sh", 0.08, 0.5, -1, 0.65)],
-    "tibialis": [("sh", 0.1, 0.6, 1, 0.45)],
-    "neck": [("neck", 0.0, 1.0, 0, 0.9)],
-}
-
-
 def _normal(seg: str, a: float) -> tuple[float, float]:
+    """Unit normal pointing to the anterior side of a bone with angle a."""
     r = math.radians(a)
     if seg in ("torso", "neck"):
         return -math.cos(r), math.sin(r)
@@ -137,41 +112,13 @@ def _normal(seg: str, a: float) -> tuple[float, float]:
 
 
 # ---- primitives -----------------------------------------------------------------------------
-# ("cap", x1, y1, x2, y2, width, color)          capsule (round-capped thick line)
+# ("poly", [(x, y), ...], fill[, outline, outline_w])
+# ("cap", x1, y1, x2, y2, width, color)          capsule (round-capped thick line) - equipment
 # ("line", x1, y1, x2, y2, width, color)         butt-capped line
 # ("circle", cx, cy, r, fill, outline, outline_w)
+# ("oval", x, y, w, h, fill, outline, outline_w)
 # ("rect", x, y, w, h, fill, outline, outline_w, radius)
 Prim = tuple
-
-
-def _capsule(out: list, a, b, w, fill, outline=OUTLINE):
-    out.append(("cap", a[0], a[1], b[0], b[1], w + 3, outline))
-    out.append(("cap", a[0], a[1], b[0], b[1], w, fill))
-
-
-def _torso(out: list, hip, sh):
-    """Pelvis + rib cage as two overlapping capsules sharing one outline (chest deeper than waist)."""
-    def at(t):
-        return hip[0] + (sh[0] - hip[0]) * t, hip[1] + (sh[1] - hip[1]) * t
-    parts = ((hip, at(0.5), 22), (at(0.42), sh, 28))
-    for a, b, w in parts:
-        out.append(("cap", a[0], a[1], b[0], b[1], w + 3, OUTLINE))
-    for a, b, w in parts:
-        out.append(("cap", a[0], a[1], b[0], b[1], w, BODY))
-
-
-def _highlights(out: list, seg: str, a, b, angle: float, primary: set, secondary: set, w: float):
-    n = _normal(seg, angle)
-    for muscles, color in ((secondary, SECONDARY), (primary, PRIMARY)):
-        for m in muscles:
-            for s, t0, t1, side, f in REGIONS.get(m, []):
-                if s != seg:
-                    continue
-                hw = w * f
-                off = side * (w - hw) / 2
-                p0 = (a[0] + (b[0] - a[0]) * t0 + n[0] * off, a[1] + (b[1] - a[1]) * t0 + n[1] * off)
-                p1 = (a[0] + (b[0] - a[0]) * t1 + n[0] * off, a[1] + (b[1] - a[1]) * t1 + n[1] * off)
-                out.append(("cap", p0[0], p0[1], p1[0], p1[1], hw, color))
 
 
 def render(p: Pose, primary=(), secondary=()) -> list[Prim]:
@@ -182,9 +129,22 @@ def render(p: Pose, primary=(), secondary=()) -> list[Prim]:
 
 def _shift(pr: Prim) -> Prim:
     kind = pr[0]
+    if kind == "poly":
+        return (kind, [(x, y + TOP) for x, y in pr[1]], *pr[2:])
     if kind in ("cap", "line"):
         return (kind, pr[1], pr[2] + TOP, pr[3], pr[4] + TOP, *pr[5:])
     return (kind, pr[1], pr[2] + TOP, *pr[3:])  # circle (cx, cy), oval / rect (x, y)
+
+
+def _unit(v):
+    ln = math.hypot(*v) or 1.0
+    return v[0] / ln, v[1] / ln
+
+
+def _perp_towards(d, ref):
+    """Unit perpendicular of d on the side of vector ref."""
+    n = (-d[1], d[0])
+    return n if n[0] * ref[0] + n[1] * ref[1] >= 0 else (-n[0], -n[1])
 
 
 def _render_side(p: Pose, primary=(), secondary=()) -> list[Prim]:
@@ -194,38 +154,50 @@ def _render_side(p: Pose, primary=(), secondary=()) -> list[Prim]:
     back, front = _props(p.props, j)
     out += back
 
-    def limb(sfx: str, fill: str):
+    def muscles(seg, a, b, n, prof):
+        res = []
+        for group, colour in ((sec_set, SECONDARY), (prim_set, PRIMARY)):
+            for m in group:
+                for s, t0, t1, side, frac in body.SIDE_MUSCLES.get(m, []):
+                    if s == seg:
+                        res.append((body.lens(a, b, n, prof, t0, t1, side, frac), colour))
+        return res
+
+    def leg(sfx: str, fill: str):
         ang = _angles(p, sfx)
-        _capsule(out, j["hip"], j["knee" + sfx], WID["th"], fill)
-        _highlights(out, "th", j["hip"], j["knee" + sfx], ang["th"], prim_set, sec_set, WID["th"])
-        _capsule(out, j["knee" + sfx], j["ankle" + sfx], WID["sh"], fill)
-        _highlights(out, "sh", j["knee" + sfx], j["ankle" + sfx], ang["sh"], prim_set, sec_set, WID["sh"])
-        _capsule(out, j["ankle" + sfx], j["toe" + sfx], WID["foot"], fill)
+        parts, mus = [], []
+        for seg, a, b in (("th", j["hip"], j["knee" + sfx]), ("sh", j["knee" + sfx], j["ankle" + sfx])):
+            n = _normal(seg, ang[seg])
+            parts.append((a, b, n, body.SIDE[seg]))
+            mus += muscles(seg, a, b, n, body.SIDE[seg])
+        ank, toe, knee = j["ankle" + sfx], j["toe" + sfx], j["knee" + sfx]
+        d = _unit((toe[0] - ank[0], toe[1] - ank[1]))
+        heel = (ank[0] - d[0] * 3.5, ank[1] - d[1] * 3.5)
+        n = _perp_towards(d, (knee[0] - ank[0], knee[1] - ank[1]))
+        parts.append((heel, toe, n, body.SIDE["foot"]))
+        body.group(out, parts, fill, mus)
 
     def arm(sfx: str, fill: str):
         ang = _angles(p, sfx)
-        _capsule(out, j["shoulder"], j["elbow" + sfx], WID["ua"], fill)
-        _highlights(out, "ua", j["shoulder"], j["elbow" + sfx], ang["ua"], prim_set, sec_set, WID["ua"])
-        _capsule(out, j["elbow" + sfx], j["wrist" + sfx], WID["fa"], fill)
-        _highlights(out, "fa", j["elbow" + sfx], j["wrist" + sfx], ang["fa"], prim_set, sec_set, WID["fa"])
-        _capsule(out, j["wrist" + sfx], j["hand" + sfx], 6, fill)
-        h = j["hand" + sfx]
-        out.append(("circle", h[0], h[1], 4.5, fill, OUTLINE, 1.5))
+        parts, mus = [], []
+        for seg, a, b in (("ua", j["shoulder"], j["elbow" + sfx]), ("fa", j["elbow" + sfx], j["wrist" + sfx])):
+            n = _normal(seg, ang[seg])
+            parts.append((a, b, n, body.SIDE[seg]))
+            mus += muscles(seg, a, b, n, body.SIDE[seg])
+        w, h = j["wrist" + sfx], j["hand" + sfx]
+        d = _unit((h[0] - w[0], h[1] - w[1]))
+        parts.append((w, (h[0] + d[0] * 2, h[1] + d[1] * 2), _perp_towards(d, (0, -1)), body.SIDE["hand"]))
+        body.group(out, parts, fill, mus)
 
-    limb("2", BODY_FAR)
+    leg("2", BODY_FAR)
     arm("2", BODY_FAR)
-    # torso, neck, head
     head_a = p.torso if p.head is None else p.head
-    _capsule(out, j["shoulder"], j["neck"], WID["neck"], BODY)
-    _highlights(out, "neck", j["shoulder"], j["neck"], head_a, prim_set, sec_set, WID["neck"])
-    _torso(out, j["hip"], j["shoulder"])
-    _highlights(out, "torso", j["hip"], j["shoulder"], p.torso, prim_set, sec_set, WID["torso"])
-    hc = j["head"]
-    out.append(("circle", hc[0], hc[1], LEN["head"], BODY, OUTLINE, 1.5))
-    n = _normal("neck", head_a)
-    up = _dir(head_a)
-    out.append(("circle", hc[0] + n[0] * 5 + up[0] * 1.5, hc[1] + n[1] * 5 + up[1] * 1.5, 1.6, OUTLINE, OUTLINE, 0))
-    limb("", BODY)
+    tn, nn = _normal("torso", p.torso), _normal("neck", head_a)
+    parts = [(j["shoulder"], j["neck"], nn, body.SIDE["neck"]), (j["hip"], j["shoulder"], tn, body.SIDE["torso"])]
+    body.group(out, parts, BODY, muscles("torso", j["hip"], j["shoulder"], tn, body.SIDE["torso"]) +
+               muscles("neck", j["shoulder"], j["neck"], nn, body.SIDE["neck"]))
+    body.head_side(out, j["head"], _dir(head_a), nn)
+    leg("", BODY)
     arm("", BODY)
     out += front
     return out
@@ -351,33 +323,6 @@ def _arrow(a, b) -> list[Prim]:
 
 # ---- front / back view ------------------------------------------------------------------------
 SHOULDER_HALF, HIP_HALF = 22, 9
-FWID = {"ua": 11, "fa": 9, "th": 17, "sh": 12}
-
-# limb regions: (segment, t0, t1, side, width_fraction); side +1 = outer edge, -1 = inner edge
-FRONT_LIMBS: dict[str, list] = {
-    "front_delts": [("ua", -0.05, 0.28, 0, 1.0)], "side_delts": [("ua", -0.05, 0.28, 1, 0.75)],
-    "biceps": [("ua", 0.35, 0.9, 0, 0.6)], "forearms": [("fa", 0.1, 0.75, 0, 0.8)],
-    "quads": [("th", 0.15, 0.9, 0, 0.62)], "adductors": [("th", 0.08, 0.55, -1, 0.4)],
-    "abductors": [("th", -0.08, 0.15, 1, 0.6)], "hip_flexors": [("th", -0.02, 0.18, -1, 0.5)],
-    "tibialis": [("sh", 0.1, 0.6, 1, 0.4)], "calves": [("sh", 0.1, 0.5, -1, 0.35)],
-}
-BACK_LIMBS: dict[str, list] = {
-    "rear_delts": [("ua", -0.05, 0.28, 0, 1.0)], "side_delts": [("ua", -0.05, 0.28, 1, 0.75)],
-    "triceps": [("ua", 0.3, 0.9, 0, 0.6)], "forearms": [("fa", 0.1, 0.75, 0, 0.8)],
-    "hamstrings": [("th", 0.3, 0.88, 0, 0.6)], "adductors": [("th", 0.08, 0.55, -1, 0.4)],
-    "abductors": [("th", -0.08, 0.15, 1, 0.6)], "calves": [("sh", 0.08, 0.5, 0, 0.7)],
-}
-# torso regions as ovals relative to the shoulder centre (sx, sy): (dx, dy, w, h), mirrored if dx != 0
-FRONT_TORSO: dict[str, list] = {
-    "chest": [(10, 9, 19, 14)], "abs": [(0, 33, 14, 28)], "obliques": [(13, 34, 6, 18)],
-    "lats": [(17, 19, 5, 14)], "traps": [(9, -3, 9, 5)], "neck": [(0, -6, 6, 9)],
-}
-BACK_TORSO: dict[str, list] = {
-    "traps": [(0, 2, 26, 18), (9, -3, 9, 5)], "upper_back": [(8, 12, 12, 14)], "lats": [(12, 25, 12, 24)],
-    "lower_back": [(0, 41, 14, 16)], "glutes": [(8, 55, 17, 16)], "neck": [(0, -6, 6, 9)],
-}
-
-
 def _fdir(a: float, sign: int) -> tuple[float, float]:
     r = math.radians(a)
     return sign * math.sin(r), math.cos(r)
@@ -414,70 +359,67 @@ def frontal_joints(p: Pose, hip_y: float) -> dict[str, tuple[float, float]]:
 def _render_frontal(p: Pose, primary=(), secondary=()) -> list[Prim]:
     back_view = p.view == "back"
     prim_set, sec_set = set(primary), set(secondary) - set(primary)
-    limbs_map, torso_map = (BACK_LIMBS, BACK_TORSO) if back_view else (FRONT_LIMBS, FRONT_TORSO)
+    limb_map = body.BACK_LIMB_MUSCLES if back_view else body.FRONT_LIMB_MUSCLES
+    torso_map = body.BACK_TORSO if back_view else body.FRONT_TORSO
     j = resolve(p)
     out: list[Prim] = [("line", 4, GROUND + 3, W - 4, GROUND + 3, 3, FLOOR)] if p.floor else []
     back, front = _props(p.props, j)
     out += back
-
-    def limb_hl(seg, a, b, ang, sign):
-        r = math.radians(ang)
-        n = (sign * math.cos(r), -math.sin(r))  # outward normal
-        w = FWID[seg]
-        for muscles, color in ((sec_set, SECONDARY), (prim_set, PRIMARY)):
-            for m in muscles:
-                for sg, t0, t1, side, f in limbs_map.get(m, []):
-                    if sg != seg:
-                        continue
-                    hw = w * f
-                    off = side * (w - hw) / 2
-                    p0 = (a[0] + (b[0] - a[0]) * t0 + n[0] * off, a[1] + (b[1] - a[1]) * t0 + n[1] * off)
-                    p1 = (a[0] + (b[0] - a[0]) * t1 + n[0] * off, a[1] + (b[1] - a[1]) * t1 + n[1] * off)
-                    out.append(("cap", p0[0], p0[1], p1[0], p1[1], hw, color))
+    sx, sy = j["shc"]
+    hx, hy = j["hipc"]
 
     def angles(sfx):
         if sfx:
             return {"ua": _or(p.ua2, p.ua), "fa": _or(p.fa2, p.fa), "th": _or(p.th2, p.th), "sh": _or(p.sh2, p.sh)}
         return {"ua": p.ua, "fa": p.fa, "th": p.th, "sh": p.sh}
 
-    for sfx, sign in (("", 1), ("2", -1)):  # legs
+    def limb(sfx, sign, segs, extra=None):
         ang = angles(sfx)
-        _capsule(out, j["hip" + sfx], j["knee" + sfx], FWID["th"], BODY)
-        limb_hl("th", j["hip" + sfx], j["knee" + sfx], ang["th"], sign)
-        _capsule(out, j["knee" + sfx], j["ankle" + sfx], FWID["sh"], BODY)
-        limb_hl("sh", j["knee" + sfx], j["ankle" + sfx], ang["sh"], sign)
-        _capsule(out, j["ankle" + sfx], j["toe" + sfx], 7, BODY)
+        parts, mus = [], []
+        for seg, a, b in segs:
+            r = math.radians(ang[seg])
+            n = (sign * math.cos(r), -math.sin(r))  # outward normal
+            prof = body.FRONTAL[seg]
+            parts.append((a, b, n, prof))
+            for group, colour in ((sec_set, SECONDARY), (prim_set, PRIMARY)):
+                for m in group:
+                    for s, t0, t1, side, frac in limb_map.get(m, []):
+                        if s == seg:
+                            mus.append((body.lens(a, b, n, prof, t0, t1, side, frac), colour))
+        if extra:
+            parts.append(extra)
+        body.group(out, parts, BODY, mus)
 
-    sx, sy = j["shc"]
-    hx, hy = j["hipc"]
-    _capsule(out, (sx, sy), j["neck"], 10, BODY)
-    # torso: rib cage + waist/pelvis sharing one outline
-    shapes = [(sx - 21, sy - 3, 42, 34, 13), (hx - 16, sy + 22, 32, hy - sy - 14, 11)]
-    for x, y, w, h, r in shapes:
-        out.append(("rect", x - 1.5, y - 1.5, w + 3, h + 3, OUTLINE, OUTLINE, 0, r + 1.5))
-    for x, y, w, h, r in shapes:
-        out.append(("rect", x, y, w, h, BODY, BODY, 0, r))
-    for muscles, color in ((sec_set, SECONDARY), (prim_set, PRIMARY)):
-        for m in muscles:
-            for dx, dy, w, h in torso_map.get(m, []):
-                for sgn in ((1, -1) if dx else (1,)):
-                    cx = sx + sgn * dx
-                    out.append(("oval", cx - w / 2, sy + dy - h / 2, w, h, color, color, 0))
-    out.append(("line", sx, sy + (22 if not back_view else 4), sx, sy + (46 if not back_view else 48), 1, "#B0BEC5"))
+    for sfx, sign in (("", 1), ("2", -1)):  # legs (behind the torso)
+        ank, toe = j["ankle" + sfx], j["toe" + sfx]
+        foot = (ank, (toe[0] + sign * 2, toe[1] + 1), (0, -1), [(0, 3.2, 3.2), (1, 3.4, 2.6)])
+        limb(sfx, sign, (("th", j["hip" + sfx], j["knee" + sfx]), ("sh", j["knee" + sfx], j["ankle" + sfx])), foot)
+
+    def pt(dx, dy, mirror=1):
+        y = hy + float(dy[1:]) if isinstance(dy, str) else sy + dy
+        return sx + mirror * dx, y
+
+    neck = [pt(-4.8, -11), pt(4.8, -11), pt(5.4, 0), pt(-5.4, 0)]
+    out.append(("poly", neck, BODY, OUTLINE, OW))
+    right = [pt(dx, dy) for dx, dy in body.TORSO_FRONT]
+    left = [pt(dx, dy, -1) for dx, dy in reversed(body.TORSO_FRONT)]
+    out.append(("poly", right + left, BODY, OUTLINE, OW))
+    for group, colour in ((sec_set, SECONDARY), (prim_set, PRIMARY)):
+        for m in group:
+            for shape in torso_map.get(m, []):
+                for mirror in (1, -1):
+                    out.append(("poly", [pt(dx, dy, mirror) for dx, dy in shape], colour))
+    if back_view:
+        out.append(("line", sx, sy + 2, sx, sy + 46, 1.2, body.SKIN_LINE))          # spine
+    else:
+        out.append(("oval", sx - 1.3, sy + 40.5, 2.6, 3.0, body.SKIN_LINE, body.SKIN_LINE, 0))  # navel
 
     for sfx, sign in (("", 1), ("2", -1)):  # arms over the torso
-        ang = angles(sfx)
-        _capsule(out, j["shoulder" + sfx], j["elbow" + sfx], FWID["ua"], BODY)
-        limb_hl("ua", j["shoulder" + sfx], j["elbow" + sfx], ang["ua"], sign)
-        _capsule(out, j["elbow" + sfx], j["wrist" + sfx], FWID["fa"], BODY)
-        limb_hl("fa", j["elbow" + sfx], j["wrist" + sfx], ang["fa"], sign)
-        h = j["hand" + sfx]
-        out.append(("circle", h[0], h[1], 4.5, BODY, OUTLINE, 1.5))
+        w, h = j["wrist" + sfx], j["hand" + sfx]
+        d = _unit((h[0] - w[0], h[1] - w[1]))
+        hand = (w, (h[0] + d[0] * 2, h[1] + d[1] * 2), (-d[1], d[0]), body.FRONTAL["hand"])
+        limb(sfx, sign, (("ua", j["shoulder" + sfx], j["elbow" + sfx]), ("fa", j["elbow" + sfx], j["wrist" + sfx])), hand)
 
-    hc = j["head"]
-    out.append(("circle", hc[0], hc[1], LEN["head"] + 1, BODY, OUTLINE, 1.5))
-    if not back_view:
-        out.append(("circle", hc[0] - 3.5, hc[1] - 1, 1.4, OUTLINE, OUTLINE, 0))
-        out.append(("circle", hc[0] + 3.5, hc[1] - 1, 1.4, OUTLINE, OUTLINE, 0))
+    body.head_front(out, j["head"], back_view)
     out += front
     return out

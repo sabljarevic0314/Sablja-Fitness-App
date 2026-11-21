@@ -180,3 +180,104 @@ def what_can_i_eat(db: Database, kcal_left: float, protein_left: float, n: int =
         out.append((score, Suggestion(f, grams, label, v["kcal"], v["protein"])))
     out.sort(key=lambda x: -x[0])
     return [s for _, s in out[:n]]
+
+
+# ---- deeper analysis (Insights page cards) -------------------------------------------------------
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+# daily guidelines: WHO (sugar < 50 g free sugars, sodium < 2,000 mg), EFSA / NHS fibre 25-30 g,
+# protein 1.6 g/kg for people training to keep muscle while losing fat (ISSN position stand).
+FIBRE_TARGET_G, SUGAR_LIMIT_G, SODIUM_LIMIT_MG, ACTIVE_MIN_WEEK = 25.0, 50.0, 2000.0, 150.0
+
+
+def _avg(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def period_stats(db: Database, start: date, end: date) -> dict:
+    """Averages over the logged days of [start, end]."""
+    totals = db.daily_totals(start, end)
+    water = db.water_range(start, end)
+    ex = db.exercise_totals(start, end)
+    weights = db.weights(start, end)
+    days = (end - start).days + 1
+    logged = list(totals.values())
+    return {
+        "days": days, "logged": len(logged),
+        "kcal": _avg([t["kcal"] for t in logged]), "protein": _avg([t["protein"] for t in logged]),
+        "carbs": _avg([t["carbs"] for t in logged]), "fat": _avg([t["fat"] for t in logged]),
+        "water": _avg([v for v in water.values() if v]),
+        "active_min": sum(e["minutes"] for e in ex.values()), "burned": sum(e["kcal"] for e in ex.values()),
+        "workouts": sum(e["count"] for e in ex.values()),
+        "weight_change": (weights[-1][1] - weights[0][1]) if len(weights) >= 2 else None,
+    }
+
+
+def top_foods(db: Database, start: date, end: date, n: int = 8) -> list[dict]:
+    """Foods that contributed the most calories: name, kcal, share, times."""
+    rows = db.query("""SELECT food_name AS name, SUM(kcal) AS kcal, COUNT(*) AS times FROM log_entries
+                       WHERE day BETWEEN ? AND ? GROUP BY food_name ORDER BY kcal DESC LIMIT ?""",
+                    (start.isoformat(), end.isoformat(), n))
+    total = db.query("SELECT SUM(kcal) AS k FROM log_entries WHERE day BETWEEN ? AND ?",
+                     (start.isoformat(), end.isoformat()))[0]["k"] or 0
+    return [{"name": r["name"], "kcal": r["kcal"], "times": r["times"],
+             "share": r["kcal"] / total if total else 0} for r in rows]
+
+
+def by_meal(db: Database, start: date, end: date) -> dict[str, float]:
+    """Average kcal per logged day for each meal."""
+    rows = db.query("""SELECT meal, SUM(kcal) AS kcal FROM log_entries WHERE day BETWEEN ? AND ? GROUP BY meal""",
+                    (start.isoformat(), end.isoformat()))
+    n_days = db.query("SELECT COUNT(DISTINCT day) AS n FROM log_entries WHERE day BETWEEN ? AND ?",
+                      (start.isoformat(), end.isoformat()))[0]["n"] or 1
+    return {r["meal"]: r["kcal"] / n_days for r in rows}
+
+
+def nutrient_quality(db: Database, start: date, end: date) -> dict:
+    """Average fibre / sugar / sodium per logged day (from the foods' current values; quick-adds have none)."""
+    rows = db.query("""SELECT l.day, SUM(f.fiber * l.grams / 100) AS fiber, SUM(f.sugar * l.grams / 100) AS sugar,
+                              SUM(f.sodium * l.grams / 100) AS sodium,
+                              SUM(CASE WHEN f.id IS NULL THEN l.kcal ELSE 0 END) AS unknown_kcal, SUM(l.kcal) AS kcal
+                       FROM log_entries l LEFT JOIN foods f ON f.id = l.food_id
+                       WHERE l.day BETWEEN ? AND ? GROUP BY l.day""", (start.isoformat(), end.isoformat()))
+    return {"days": len(rows),
+            "fiber": _avg([r["fiber"] or 0 for r in rows]), "sugar": _avg([r["sugar"] or 0 for r in rows]),
+            "sodium": _avg([r["sodium"] or 0 for r in rows]),
+            "coverage": 1 - (sum(r["unknown_kcal"] or 0 for r in rows) / (sum(r["kcal"] or 0 for r in rows) or 1))}
+
+
+def weekday_pattern(db: Database, end: date, weeks: int = 8) -> list[float | None]:
+    """Average kcal for Mon..Sun over the last `weeks` weeks (logged days only)."""
+    totals = db.daily_totals(end - timedelta(days=weeks * 7 - 1), end)
+    buckets: list[list[float]] = [[] for _ in range(7)]
+    for iso, t in totals.items():
+        buckets[date.fromisoformat(iso).weekday()].append(t["kcal"])
+    return [_avg(b) for b in buckets]
+
+
+def journal_links(db: Database, end: date, days: int = 60) -> list[str]:
+    """Plain-language links between sleep / mood / energy and eating (needs a few journal days)."""
+    start = end - timedelta(days=days - 1)
+    journal, totals = db.journal_range(start, end), db.daily_totals(start, end)
+    both = [(j, totals[d]["kcal"]) for d, j in journal.items() if d in totals]
+    out = []
+
+    def compare(label_lo, label_hi, pick, threshold, what):
+        lo = [k for j, k in both if pick(j) is not None and pick(j) < threshold]
+        hi = [k for j, k in both if pick(j) is not None and pick(j) >= threshold]
+        if len(lo) >= 3 and len(hi) >= 3:
+            diff = _avg(lo) - _avg(hi)
+            if abs(diff) >= 100:
+                more = "more" if diff > 0 else "less"
+                out.append(f"On days after {label_lo} you ate about {abs(diff):.0f} kcal {more} than after {label_hi} "
+                           f"({len(lo)} vs {len(hi)} days){what}.")
+
+    compare("less than 7 h of sleep", "7 h or more", lambda j: j.get("sleep_h"), 7, " - sleep affects hunger hormones")
+    compare("a low mood (1-2)", "a good mood", lambda j: j.get("mood"), 3, "")
+    compare("low energy (1-2)", "good energy", lambda j: j.get("energy"), 3, "")
+    hunger = [(j["hunger"], k) for j, k in both if j.get("hunger")]
+    if len(hunger) >= 5:
+        hungry = [k for h, k in hunger if h >= 4]
+        if len(hungry) >= 3:
+            out.append(f"You felt very hungry on {len(hungry)} journal days. More protein, fibre and volume "
+                       "(vegetables, soups, fruit) usually helps most.")
+    return out
