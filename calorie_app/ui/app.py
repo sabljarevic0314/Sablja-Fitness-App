@@ -99,7 +99,7 @@ class Shell:
         self.insights = InsightsView(self.ctx)
         self.goals = GoalsView(self.ctx, self.rerun_setup)
         self.foods = FoodsView(self.ctx)
-        self.settings = SettingsView(self.ctx)  # opened from the gear in the header, not a nav tab
+        self.settings = SettingsView(self.ctx, self.rerun_setup)  # opened from the gear in the header, not a nav tab
         self.views = [self.today, self.fitness, self.calendar, self.journal, self.insights, self.goals, self.foods, self.settings]
 
     def refresh_all(self) -> None:
