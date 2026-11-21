@@ -8,7 +8,10 @@ from datetime import date
 import flet as ft
 
 from .. import lifting as lf
+from ..bodymap import H as _BH, W as _BW
 from ..figure_png import bodymap_png, step_png
+
+BODYMAP_RATIO = _BH / _BW
 from .common import ACCENT, AppContext, card, columns, hint, section_title
 from .sets import SetsPanel, progress_overview, summary
 
@@ -63,8 +66,8 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None, on_s
         ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
         ft.Container(panel.control, padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.05, ACCENT),
                      border=ft.Border.all(1, ft.Colors.with_opacity(0.3, ACCENT))),
+        ft.Image(src=bodymap_png(e.primary, e.secondary, 840), width=420, height=round(420 * BODYMAP_RATIO)),
         ft.Row([
-            ft.Image(src=bodymap_png(e.primary, e.secondary, 1.6), width=240 * 0.8, height=238 * 0.8),
             ft.Column([
                 ft.Row([ft.Container(width=12, height=12, bgcolor=ORANGE, border_radius=6),
                         ft.Text("Main: " + ", ".join(lf.MUSCLES[m] for m in e.primary), size=12, expand=True)]),

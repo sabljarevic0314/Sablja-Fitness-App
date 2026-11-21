@@ -83,8 +83,12 @@ def test_all_figures_render_inside_canvas():
                 assert -15 <= x <= figure.W + 15 and -figure.TOP - 15 <= y <= figure.H - figure.TOP + 15, \
                     (e.key, i, name, round(x), round(y))
     assert figure_png.step_png("bench_press", 0, 0.5)[:4] == b"\x89PNG"
-    assert figure_png.bodymap_png(("chest",), ("triceps",), 0.5)[:4] == b"\x89PNG"
-    assert len(bodymap.render(["lats"], [])) > 20
+    assert figure_png.bodymap_png(("chest",), ("triceps",), 300)[:4] == b"\x89PNG"
+    # every muscle the exercises use is drawn somewhere on the chart
+    from calorie_app.bodymap_regions import REGION_MUSCLES
+    mapped = {m for ms in REGION_MUSCLES.values() for m in ms}
+    assert set(lifting.MUSCLES) <= mapped, set(lifting.MUSCLES) - mapped
+    assert bodymap.image(["lats"], []).getbbox()
 
 
 def test_search():
@@ -133,3 +137,26 @@ def test_fitness_views_construct(db, width):
     w._more(None)
     for e in lifting.EXERCISES[:5]:
         open_exercise(ctx, e)
+
+
+def test_split_generated_art_into_steps():
+    """A 3-panel strip (like a generated exercise image) is cut at the gaps and trimmed to each figure."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (900, 400), "white")
+    d = ImageDraw.Draw(img)
+    for x in (60, 380, 640):   # uneven spacing on purpose
+        d.rectangle([x, 80, x + 180, 320], fill="black")
+    panels = figure_png.split_panels(img)
+    assert len(panels) == 3
+    for p in panels:
+        assert 180 <= p.width <= 240 and 240 <= p.height <= 300, p.size
+
+
+def test_3d_body_renders_cover_every_step():
+    """tools/blender/render_exercises.py output: every step has a body layer + joints and composes."""
+    from calorie_app.figure_png import BODY3D, _compose_3d
+    missing = [f"{e.key}_{i}" for e in lifting.EXERCISES for i in range(len(e.steps))
+               if not (BODY3D / f"{e.key}_{i}.png").exists() or not (BODY3D / f"{e.key}_{i}.json").exists()]
+    assert not missing, missing[:10]
+    img = _compose_3d("bench_press", 0, 1.0)
+    assert img is not None and img.size == (figure.W, figure.H)

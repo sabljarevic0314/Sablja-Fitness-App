@@ -23,6 +23,9 @@ LINE = "#5B6870"       # muscle separation lines
 HAIR = "#3F4A52"
 PRIMARY = "#FF7A1A"
 SECONDARY = "#F9C6A0"
+PRIMARY_LINE = "#E0600A"   # outline of a worked muscle (soft, no grey "armour" lines)
+SECONDARY_LINE = "#EAA878"
+SHOW_ALL_MUSCLES = False   # True = outline every muscle (anatomy-chart look); False = only worked ones
 
 # ---- width profiles: (t, half-width on the front/outer side, half-width on the back/inner side) ---------
 SIDE = {
@@ -134,8 +137,8 @@ BACK_TORSO = [
                    (0.6, "H11")]),
 ]
 # torso outline (right half); traps slope, broad shoulders, V-taper, hips
-TORSO_FRONT = [(6, -9), (12, -5), (20, -1.5), (24.5, 5), (23, 13), (20.5, 19), (18, 28), (15.2, 37), (16, 44),
-               (17.6, "H3"), (15.6, "H11"), (8, "H15"), (0, "H16")]
+TORSO_FRONT = [(6, -9), (12, -5), (20, -1.5), (24.5, 5), (23, 13), (20.5, 19), (18.6, 28), (17.4, 37), (18.4, 44),
+               (19.2, "H2"), (19.2, "H9"), (10, "H14"), (0, "H15")]
 
 
 # ---- geometry helpers -------------------------------------------------------------------------------
@@ -213,12 +216,19 @@ def colour_for(keys, primary: set, secondary: set):
     return None
 
 
+def muscle_line(colour, line=LINE):
+    return PRIMARY_LINE if colour == PRIMARY else SECONDARY_LINE if colour == SECONDARY else line
+
+
 def anatomy(a, b, n, profile, shapes, primary: set, secondary: set, line=LINE) -> list:
-    """Outlined muscle shapes of one part; targeted ones filled."""
+    """Muscle shapes of one part: worked ones filled; the others only with SHOW_ALL_MUSCLES."""
     out = []
     for keys, pts in shapes:
+        colour = colour_for(keys, primary, secondary)
+        if colour is None and not SHOW_ALL_MUSCLES:
+            continue
         poly = smooth([bone_pt(a, b, n, profile, t, s) for t, s in pts])
-        out.append(("poly", poly, colour_for(keys, primary, secondary), line, LW))
+        out.append(("poly", poly, colour, muscle_line(colour, line), LW))
     return out
 
 
