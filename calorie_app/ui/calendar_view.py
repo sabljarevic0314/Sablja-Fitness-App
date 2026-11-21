@@ -11,6 +11,7 @@ import flet as ft
 from ..nutrition import CLOSE_DAYS, DAY_CATEGORIES, compute_targets, day_score, classify_day, eta_to_goal, \
     weekly_rate, weight_trend
 from ..units import LB_PER_KG, kg_to_display
+from .journal import compare_photos, photo_tile, view_photo
 from .common import ACCENT, DAY_COLORS, AppContext, card, columns, hint, num, page_body, section_title
 
 MOODS = {1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄"}
@@ -32,6 +33,11 @@ class CalendarView:
         self.refresh()
         self.ctx.page.update()
 
+    def _photos_changed(self) -> None:
+        self.refresh()
+        self.ctx.data_changed()
+        self.ctx.page.update()
+
     def _select(self, d: date) -> None:
         self.selected = d
         self.refresh()
@@ -45,7 +51,8 @@ class CalendarView:
         totals, water = db.daily_totals(first, last), db.water_range(first, last)
         weights, journal = dict(db.weights(first, last)), db.journal_range(first, last)
         photos = db.photo_counts(first, last)
-        credit = db.exercise_credit(first, last)  # workouts counted toward the budget raise that day's target
+        credit = db.exercise_credit(first, last)
+        workouts = db.exercise_totals(first, last)  # workouts counted toward the budget raise that day's target
         out = {}
         d = first
         while d <= last:
@@ -60,7 +67,7 @@ class CalendarView:
                 "score": day_score(tot["kcal"], kcal_target, tot["entries"], water.get(k, 0), water_goal, k in weights),
                 "water": water.get(k, 0), "weight": weights.get(k),
                 "mood": (journal.get(k) or {}).get("mood"), "photos": photos.get(k, 0),
-                "journal": k in journal,
+                "journal": k in journal, "exercise": workouts.get(k),
             }
             d += timedelta(days=1)
         return out
@@ -138,6 +145,10 @@ class CalendarView:
             icons.append(ft.Icon(ft.Icons.MONITOR_WEIGHT, size=10, color=fg))
         if i["photos"]:
             icons.append(ft.Icon(ft.Icons.PHOTO, size=10, color=fg))
+        if i["exercise"]:
+            icons.append(ft.Icon(ft.Icons.FITNESS_CENTER, size=10, color=fg))
+        if i["journal"]:
+            icons.append(ft.Icon(ft.Icons.EDIT_NOTE, size=11, color=fg))
         if cat == "very_under":
             icons.append(ft.Icon(ft.Icons.WARNING_AMBER, size=11, color=fg))
         lines: list[ft.Control] = [ft.Row([
@@ -155,6 +166,8 @@ class CalendarView:
         tip = DAY_CATEGORIES[cat]
         if i["tot"]["entries"] and cat != "future":
             tip += f"\n{i['tot']['kcal']:.0f} of {i['target']:.0f} kcal"
+        if i["exercise"]:
+            tip += f"\nExercise: {i['exercise']['minutes']:.0f} min, {i['exercise']['kcal']:.0f} kcal burned"
         return ft.Container(
             ft.Column(lines, spacing=1, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                       alignment=ft.MainAxisAlignment.CENTER),
@@ -197,9 +210,43 @@ class CalendarView:
                                  f"P {tot['protein']:.0f} g  C {tot['carbs']:.0f} g  F {tot['fat']:.0f} g", size=13))
         lines.append(ft.Text(f"Water {i['water']} / {i['water_goal']} ml" +
                              (f"  ·  Weight {kg_to_display(i['weight'], unit)}" if i["weight"] else ""), size=13))
-        if i["journal"] or i["photos"]:
-            lines.append(ft.Text((f"Mood {MOODS[i['mood']]}  " if i["mood"] else "") +
-                                 (f"·  {i['photos']} photo(s)" if i["photos"] else ""), size=13))
+        if i["exercise"]:
+            lines.append(ft.Divider(height=6))
+            lines.append(ft.Row([ft.Icon(ft.Icons.FITNESS_CENTER, size=16, color=ACCENT),
+                                 ft.Text(f"Exercise: {i['exercise']['minutes']:.0f} min · "
+                                         f"{i['exercise']['kcal']:.0f} kcal burned", weight=ft.FontWeight.W_500)]))
+            for r in self.ctx.db.exercises_for_day(d):
+                lines.append(ft.Text(f"• {r['name']} - {r['minutes']:g} min, {r['detail']}, {r['kcal']:.0f} kcal"
+                                     + ("  (in budget)" if r["in_budget"] else ""), size=12))
+        j = self.ctx.db.get_journal(d) if i["journal"] else None
+        if j:
+            lines.append(ft.Divider(height=6))
+            stats = []
+            if j["mood"]:
+                stats.append(f"Mood {MOODS[j['mood']]}")
+            if j["energy"]:
+                stats.append(f"Energy {j['energy']}/5")
+            if j["hunger"]:
+                stats.append(f"Hunger {j['hunger']}/5")
+            if j["sleep_h"]:
+                stats.append(f"Sleep {j['sleep_h']:g} h")
+            lines.append(ft.Row([ft.Icon(ft.Icons.BOOK, size=16, color=ACCENT),
+                                 ft.Text("  ·  ".join(stats) or "Journal", weight=ft.FontWeight.W_500)]))
+            if (j["notes"] or "").strip():
+                lines.append(ft.Container(ft.Text(j["notes"].strip(), size=13, selectable=True),
+                                          padding=10, border_radius=10,
+                                          bgcolor=ft.Colors.with_opacity(0.05, ft.Colors.ON_SURFACE)))
+        if i["photos"]:
+            day_photos = self.ctx.db.photos(day=d)
+            lines.append(ft.Divider(height=6))
+            lines.append(ft.Row([
+                ft.Icon(ft.Icons.PHOTO_LIBRARY, size=16, color=ACCENT),
+                ft.Text(f"{len(day_photos)} photo(s) - click to open", weight=ft.FontWeight.W_500, expand=True),
+                ft.TextButton("Compare", icon=ft.Icons.COMPARE,
+                              on_click=lambda e: compare_photos(self.ctx, right_id=day_photos[-1]["id"]),
+                              disabled=len(self.ctx.db.photos()) < 2)]))
+            lines.append(ft.Row([photo_tile(self.ctx, p, lambda p: view_photo(self.ctx, p, self._photos_changed), 110)
+                                 for p in day_photos], wrap=True, spacing=8, run_spacing=8))
         if cat == "very_under":
             lines.append(hint("Eating far below your target regularly can slow progress and isn't healthy. "
                               "If this day wasn't fully logged, ignore this."))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -303,6 +304,9 @@ class Database:
         if source:
             where += " AND f.source = ?"
             params.append(source)
+        elif disabled := sorted(self.disabled_sources()):
+            where += f" AND f.source NOT IN ({','.join('?' for _ in disabled)})"
+            params += disabled
         sql = f"""
             SELECT f.*,
                    (fav.food_id IS NOT NULL) AS is_fav,
@@ -447,6 +451,27 @@ class Database:
         )
         return [(r["label"], r["grams"]) for r in rows]
 
+    # ---- food sources (on/off) -----------------------------------------------------------
+    def disabled_sources(self) -> set[str]:
+        """Source labels the user switched off - excluded from food search."""
+        raw = self.get_settings().get("disabled_sources") or "[]"
+        try:
+            return set(json.loads(raw))
+        except ValueError:
+            return set()
+
+    def set_source_enabled(self, label: str, enabled: bool) -> None:
+        off = self.disabled_sources()
+        (off.discard if enabled else off.add)(label)
+        self.set_setting("disabled_sources", json.dumps(sorted(off)))
+
+    def delete_source(self, label: str) -> int:
+        """Delete every food of one source (user imports). Log rows keep their snapshot values."""
+        with self._lock, self.conn:
+            n = self.conn.execute("DELETE FROM foods WHERE source = ?", (label,)).rowcount
+        self.set_source_enabled(label, True)
+        return n
+
     def foods_by_source(self) -> list[tuple[str, int]]:
         rows = self.query("SELECT source, COUNT(*) AS n FROM foods GROUP BY source ORDER BY n DESC")
         return [(r["source"], r["n"]) for r in rows]
@@ -525,6 +550,12 @@ class Database:
 
     def set_exercise_in_budget(self, exercise_id: int, in_budget: bool) -> None:
         self.execute("UPDATE exercise_log SET in_budget = ? WHERE id = ?", (int(in_budget), exercise_id))
+
+    def exercise_totals(self, start: date | str, end: date | str) -> dict[str, dict]:
+        """{iso_day: {kcal, minutes, count}} of all logged workouts."""
+        rows = self.query("""SELECT day, SUM(kcal) AS kcal, SUM(minutes) AS minutes, COUNT(*) AS count
+                             FROM exercise_log WHERE day BETWEEN ? AND ? GROUP BY day""", (_iso(start), _iso(end)))
+        return {r["day"]: dict(r) for r in rows}
 
     def exercise_credit(self, start: date | str, end: date | str) -> dict[str, float]:
         """{iso_day: net kcal} of workouts marked 'counts toward my budget' - added to that day's target."""

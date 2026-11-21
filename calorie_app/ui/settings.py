@@ -45,7 +45,7 @@ class SettingsView:
             section_title("Updates", ft.Icons.SYSTEM_UPDATE),
             ft.Row([ft.Text(f"Installed version: {APP_VERSION}", weight=ft.FontWeight.W_600),
                     ft.FilledButton("Check for updates", icon=ft.Icons.REFRESH,
-                                    on_click=lambda e: self.check_updates(manual=True)),
+                                    on_click=lambda e: self.ctx.page.run_task(self.check_updates, True)),
                     ft.OutlinedButton("Release page", icon=ft.Icons.OPEN_IN_NEW,
                                       on_click=lambda e: _open(f"{REPO_URL}/releases/latest"))],
                    wrap=True, spacing=10, run_spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),

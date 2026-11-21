@@ -36,6 +36,7 @@ class AppContext:
         self.page = page
         self.db = db
         self.file_picker = file_picker
+        self.import_status = ""  # background database download progress (shown on the Foods page)
         self._listeners: list = []
 
     @property

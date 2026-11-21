@@ -9,7 +9,7 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 ```bash
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python main.py                       # start (first run imports USDA SR Legacy, then setup wizard)
-.venv/Scripts/python -m pytest -q tests            # 35 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m pytest -q tests            # 46 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
@@ -30,7 +30,9 @@ In VSCodium: F5 "Run Calorie Counter", Testing panel for pytest (.vscode/ config
 - Log rows **snapshot** kcal/macros at log time, so re-importing foods never rewrites history.
 - **Non-database foods (decided 2026-11-20):** allowed only as (a) recipes built from DB foods,
   (b) values copied from a package label - source `Label (user-entered)`, flagged in the UI, and (c) quick-add
-  kcal (log row with `food_id NULL`, `grams = 0`). Nothing else may create food values.
+  kcal (log row with `food_id NULL`, `grams = 0`), and (d) **user imports (decided 2026-11-21)**: any CSV/
+  Excel/JSON table via the column-mapping dialog, stored as source `My import: <name>` - always shown as such,
+  switchable and deletable. Nothing else may create food values.
 - **Calendar colours (decided 2026-11-20):** diverging. Green within ±10 % of that day's target; over
   10-20 % amber, >20 % red; under 10-30 % light blue, >30 % dark blue + warning icon. Today = outline only,
   "in progress", never rated. Each day is rated against the target that applied on that day (`daily_targets`).
@@ -72,6 +74,10 @@ Not added (decided 2026-11-21, user asked for India/China/Korea):
   Plan: user downloads the CSV/Excel, then write a parser against the real file.
 - Kenya 2018 / Malawi 2019: PDF only.
 
+All downloadable sources are fetched automatically in the background on every start until present
+(`ui.app.download_missing_sources`; `SABLJA_NO_AUTO_DOWNLOAD=1` disables it for dev). Every source - official,
+Recipe, Label, `My import: ...` - has an on/off switch on the Foods page (setting `disabled_sources`, JSON
+list of labels); `db.search_foods()` skips disabled sources unless a source filter is given.
 Files are cached in `data/raw/<key>/` (names from the URL, or `Source.file_names`). Importer = `parse(paths, progress) -> records`, shared `write()`
 upserts on `(source, source_code)` so food ids (favorites, recipes, log links) survive re-imports.
 Carbs basis differs: USDA/CNF/MEXT = total by difference (incl. fibre); Ciqual/CoFID/Fineli = available carbs.
@@ -91,9 +97,12 @@ calorie_app/
   units.py                   kg/lb/stone, cm/ft-in, g/oz (storage is always metric)
   photos.py                  journal photos -> data/photos/YYYY-MM/ (re-encoded JPEG, EXIF stripped, thumbnails)
   data_io.py                 foods/log CSV+JSON export/import; backup/restore .zip (app.db + photos) or .db
+  food_import.py             any food table -> records: read_table (csv/xlsx/json), guess_mapping, convert (kJ, salt,
+                             sodium unit, per serving), import_records (sources.write under 'My import: ...')
   exercise.py                cardio: 100 activities, Compendium METs (level / speed / watts tables), ACSM treadmill
   lifting.py                 100 lifting exercises (poses via IK helpers P/up/F/lie/seated/hang), muscles, programs
-  figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> primitives; props
+  figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> joints -> primitives; props
+  body.py                    human silhouettes: width profiles per body part -> polygons, muscle lenses, heads
   bodymap.py / figure_png.py front+back muscle map; Pillow rasteriser with lru_cache (PNG bytes for ft.Image)
   updates.py                 GitHub-release updater (sha256-verified installer download) + issue-report URLs
   ui/
@@ -104,7 +113,11 @@ calorie_app/
     today.py / add_food.py / custom_foods.py (label food, recipe, quick add)
     fitness.py               Fitness tab = SegmentedButton: cardio.py (calculator, log, budget switch) /
                              lifting.py (program week, today's workout, library, exercise dialog)
-    calendar_view.py / journal.py / insights.py / goals.py / foods.py
+    calendar_view.py         month grid + day panel (food, workouts, journal stats + notes, photos, compare)
+    journal.py               journal + shared photo_tile / view_photo / compare_photos dialogs
+    insights.py              what-can-I-eat, rules, week vs week, calorie sources, nutrition quality, patterns, activity
+    foods.py / import_dialog.py  databases with switches, own data, column-mapping import, export/backup
+    goals.py
     settings.py              gear icon in the header (not a nav tab): updates, report bug/feature, donate, about
 tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
 installer/setup.iss          Inno Setup script -> dist/SabljaCalorieCounter-Setup.exe (fixed name = update asset)
@@ -123,7 +136,9 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - Day score 0-100: calories 70 (linear to 0 at 30 % off) + water 20 + weigh-in 10. Streak = consecutive
   completed days that were on/over/under (not very_over/very_under/none).
 - Weight trend: EMA alpha 0.1/day. Chart includes the goal line only if within 3 kg of the data range.
-- Exercise: kcal = MET × kg × h (gross, shown); net = (MET-1) × kg × h. Each exercise_log row snapshots
+- Exercise: kcal = MET × kg × h (gross, shown); net = (MET-1) × kg × h. Optional average heart rate switches to
+  the Keytel 2005 formula (stored as an effective MET). Steps: 100 steps/min at 4.8 km/h walking MET.
+  Weight-plan "Log this workout" estimates minutes = 10 + 2.5 × total sets. Each exercise_log row snapshots
   MET/weight/kcal and has `in_budget` (default from setting exercise_in_budget, off). `db.exercise_credit()`
   adds net kcal of in-budget workouts to that day's target in Today, Calendar and Insights.
 - Lifting figures: side view faces right; angles absolute (0 down, 90 forward, 180 up). Use IK targets
@@ -148,6 +163,9 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - `max_width` on a Container inside a Row is ignored with expand; use `ResponsiveRow` + `col={...}`.
 - No built-in charts; weight chart = positioned Containers in a Stack.
 - Long work: `async def` handler + `await asyncio.to_thread(...)`, then `page.update()`.
+- **Async handlers must be passed directly** (`on_click=self._async_fn`) or via
+  `lambda e: page.run_task(self._async_fn, arg)`. `lambda e: self._async_fn(arg)` silently does nothing
+  (the coroutine is never awaited) - this broke Download/Export/Check-for-updates once.
 
 ## Release / packaging
 
@@ -172,6 +190,10 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - v1.0.0 (2026-11-21, first public release): AI + dark mode removed; Fitness tab (cardio calculator with 100
   activities + log + optional budget credit; weight-training guide with 100 illustrated exercises, 6 programs +
   single-muscle focus); Settings (updater, bug/feature report, donate, about); installer; packaged build.
+- 2026-11-21 (after user testing): human body silhouettes for exercise figures (body.py) at 2x resolution;
+  column-mapping food import; all databases auto-downloaded + on/off switches; calendar day panel with
+  workouts/journal/photos/compare; richer Insights; cardio heart-rate (Keytel), steps, day picker, recents;
+  fixed async-lambda buttons.
 - Next ideas: v2 = AI back + dark mode. Saved meals ("my usual breakfast"), body measurements, Windows
   reminders, fasting timer, multiple profiles, Bosnian/Croatian/Serbian UI language, automatic weekly backups,
   logging sets/weights per lifting exercise (progress tracking).

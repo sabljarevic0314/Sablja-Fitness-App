@@ -54,6 +54,8 @@ ACTIVITIES: list[Activity] = [
                  (8.0, 11.8), (8.6, 12.3), (9.0, 12.8), (10.0, 14.5), (11.0, 16.0), (12.0, 19.0), (13.0, 19.8),
                  (14.0, 23.0)),
       default=10.0, aliases=("jog", "jogging")),
+    L("steps", "Steps (everyday walking)", "Walking & running", "DIRECTIONS_WALK", "steps", default=8000,
+      aliases=("pedometer", "step count", "fitbit", "watch")),
     L("trail_run", "Trail / cross-country running", "Walking & running", "TERRAIN", levels=(("General", 9.0),),
       aliases=("off-road",)),
     L("treadmill", "Treadmill (with incline)", "Walking & running", "DIRECTIONS_RUN", "treadmill", default=5.5),
@@ -236,8 +238,28 @@ def acsm_met(speed_kmh: float, incline_pct: float) -> float:
     return vo2 / 3.5
 
 
+STEPS_PER_MIN = 100      # typical walking cadence (~4.5-5 km/h)
+STEPS_SPEED_KMH = 4.8
+
+
+def steps_minutes(steps: float) -> float:
+    return steps / STEPS_PER_MIN
+
+
+def keytel_kcal_per_min(hr: float, kg: float, age: float, sex: str) -> float:
+    """Energy expenditure from average heart rate (Keytel et al. 2005, J Sports Sci 23:289-297), kcal/min.
+    Valid for exercise heart rates (~90-180 bpm); needs body weight, age and sex."""
+    if sex == "female":
+        kj = -20.4022 + 0.4472 * hr - 0.1263 * kg + 0.074 * age
+    else:
+        kj = -55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age
+    return max(0.0, kj / 4.184)
+
+
 def met_for(activity: Activity, level: int = 0, value: float | None = None, incline: float = 0) -> float:
-    """MET for an activity: level index (kind level), speed km/h / watts (speed, power), treadmill."""
+    """MET for an activity: level index (kind level), speed km/h / watts (speed, power), treadmill, steps."""
+    if activity.kind == "steps":
+        return _interp(BY_KEY["walk"].table, STEPS_SPEED_KMH)
     if activity.kind == "level":
         return activity.levels[max(0, min(level, len(activity.levels) - 1))][1]
     v = activity.default if value is None else value
@@ -273,6 +295,8 @@ def describe(activity: Activity, level: int, value: float | None, incline: float
     if activity.kind == "level":
         return activity.levels[max(0, min(level, len(activity.levels) - 1))][0]
     v = activity.default if value is None else value
+    if activity.kind == "steps":
+        return f"{v:,.0f} steps"
     if activity.kind == "power":
         return f"{v:.0f} W"
     speed = f"{v / MPH:.1f} mph" if imperial else f"{v:.1f} km/h"

@@ -125,7 +125,7 @@ def run_installer(path: Path) -> None:
 
 # ---- bug reports ---------------------------------------------------------------------------
 def diagnostics(db=None) -> str:
-    """Technical context for a report - no food log, body data, photos or API key."""
+    """Technical context for a report - no food log, body data or photos."""
     lines = [
         f"App version: {APP_VERSION}",
         f"Build: {'installed' if is_installed() else 'packaged' if is_packaged() else 'source'}",
