@@ -22,7 +22,7 @@ from ..config import RAW_DIR
 from ..db import Database
 
 ProgressFn = Callable[[str], None]
-USER_AGENT = "Mozilla/5.0 (compatible; SabljaCalorieCounter/0.2)"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SabljaCalorieCounter/1.0"
 
 
 class FoodRecord(TypedDict, total=False):
@@ -56,6 +56,12 @@ class Source:
     manual_exts: tuple[str, ...] = ("zip",)
     notes: str = ""
     file_names: list[str] = field(default_factory=list)  # local names when the URL doesn't end in one
+
+    @property
+    def redistributable(self) -> bool:
+        """Open licence (CC0 / CC BY / OGL / Etalab ...) -> may ship pre-imported in the installer's seed database.
+        The FAO/INFOODS tables ("free for private and non-commercial use") are always downloaded instead."""
+        return "non-commercial" not in self.license
 
     @property
     def downloadable(self) -> bool:
@@ -189,19 +195,31 @@ def local_paths(src: Source) -> list[Path]:
     return [RAW_DIR / src.key / n for n in names]
 
 
-def download(src: Source, progress: ProgressFn = print) -> list[Path]:
-    """Download a source's files into data/raw/<key>/ (cached). Returns local paths."""
+def download(src: Source, progress: ProgressFn = print, attempts: int = 3) -> list[Path]:
+    """Download a source's files into data/raw/<key>/ (cached), retrying flaky servers. Returns local paths."""
+    import time
+
     (RAW_DIR / src.key).mkdir(parents=True, exist_ok=True)
     paths = []
     for url, dest in zip(src.files, local_paths(src)):
         if not (dest.exists() and dest.stat().st_size > 0):
-            progress(f"Downloading {dest.name} ...")
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             tmp = dest.with_suffix(dest.suffix + ".part")
-            with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as out:
-                while chunk := resp.read(1 << 16):
-                    out.write(chunk)
-            tmp.replace(dest)
+            for attempt in range(1, attempts + 1):
+                progress(f"Downloading {dest.name} ..." + (f" (attempt {attempt})" if attempt > 1 else ""))
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+                try:
+                    with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as out:
+                        while chunk := resp.read(1 << 16):
+                            out.write(chunk)
+                    tmp.replace(dest)
+                    break
+                except (OSError, urllib.error.URLError) as err:
+                    tmp.unlink(missing_ok=True)
+                    if attempt == attempts:
+                        host = urllib.parse.urlparse(url).netloc
+                        raise ConnectionError(f"{host} refused the download ({err}). The server may be blocking "
+                                              "your network or be down - try again later.") from err
+                    time.sleep(2 * attempt)
         paths.append(dest)
     return paths
 
@@ -285,10 +303,36 @@ def import_source(db: Database, key: str, paths: list[Path] | None = None, progr
     return write(db, src, parser.parse([Path(p) for p in paths], progress), progress)
 
 
+def load_seed(db: Database, seed: Path, progress: ProgressFn = print) -> int:
+    """Copy foods + portions from the seed database shipped with the app (openly licensed sources,
+    pre-imported at build time by tools/build_seed.py). Takes a few seconds, works offline."""
+    progress("Setting up the food databases ...")
+    cols = "source, source_code, fdc_id, name, category, kcal, protein, carbs, fat, fiber, sugar, sodium, brand"
+    with db._lock:
+        db.conn.execute("ATTACH DATABASE ? AS seed", (str(seed),))
+        try:
+            with db.conn:
+                db.conn.execute(f"INSERT OR IGNORE INTO foods({cols}) SELECT {cols} FROM seed.foods")
+                db.conn.execute("""INSERT INTO portions(food_id, label, grams)
+                                   SELECT f.id, p.label, p.grams FROM seed.portions p
+                                   JOIN seed.foods sf ON sf.id = p.food_id
+                                   JOIN foods f ON f.source = sf.source AND f.source_code = sf.source_code""")
+        finally:
+            db.conn.execute("DETACH DATABASE seed")
+    n = db.food_count()
+    progress(f"{n:,} foods ready.")
+    return n
+
+
 def ensure_seeded(db: Database, progress: ProgressFn = print) -> None:
-    """First run: import USDA SR Legacy so search works out of the box."""
+    """First run: load the bundled seed database (or, without one, download USDA SR Legacy)."""
+    from ..config import SEED_PATH
+
     if db.food_count() == 0:
-        import_source(db, "usda_sr", progress=progress)
+        if SEED_PATH.exists():
+            load_seed(db, SEED_PATH, progress)
+        else:
+            import_source(db, "usda_sr", progress=progress)
 
 
 def main(argv: list[str]) -> int:

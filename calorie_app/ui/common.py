@@ -160,3 +160,20 @@ def confirm(ctx: AppContext, title: str, text: str, on_yes, yes_label: str = "De
         actions=[ft.TextButton("Cancel", on_click=lambda e: ctx.page.pop_dialog()),
                  ft.FilledButton(yes_label, on_click=yes)],
     ))
+
+
+def pick_date(ctx: AppContext, current: date, on_pick) -> None:
+    """Open the Material date picker; calls on_pick(date) when the user confirms."""
+    from datetime import datetime as _dt
+
+    def changed(e):
+        v = e.control.value
+        if v is None:
+            return
+        if isinstance(v, _dt):
+            v = (v.astimezone() if v.tzinfo else v).date()
+        on_pick(v)
+
+    ctx.page.show_dialog(ft.DatePicker(
+        value=_dt(current.year, current.month, current.day), first_date=_dt(2015, 1, 1),
+        last_date=_dt(date.today().year + 1, 12, 31), help_text="Go to day", on_change=changed))

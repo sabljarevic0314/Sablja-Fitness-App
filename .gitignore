@@ -12,3 +12,4 @@ data/secrets.json
 data/raw/
 data/photos/
 data/app-backup*.db
+seed/

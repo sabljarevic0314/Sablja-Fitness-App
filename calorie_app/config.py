@@ -36,6 +36,8 @@ def _default_data_dir() -> Path:
 DATA_DIR = Path(os.environ.get("SABLJA_DATA_DIR") or _default_data_dir())
 DB_PATH = DATA_DIR / "app.db"
 RAW_DIR = DATA_DIR / "raw"
+# Pre-imported openly licensed food databases, built by tools/build_seed.py and shipped with the app.
+SEED_PATH = PROJECT_ROOT / "seed" / "foods_seed.db"
 
 # Meals, in display order. Keys are stored in the database - don't rename them.
 MEALS: list[tuple[str, str, str]] = [
