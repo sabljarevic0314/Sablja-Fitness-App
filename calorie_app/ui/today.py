@@ -73,6 +73,55 @@ class TodayView:
         self.ctx.toast(f"Weight saved: {kg_to_display(kg, unit)}")
         self._changed()
 
+    # ---- saved meals ------------------------------------------------------------------------
+    def _save_meal(self, key: str, label: str, entries) -> None:
+        name = ft.TextField(label="Name", value=f"My usual {label.lower()}", autofocus=True)
+
+        def save(e):
+            if not (name.value or "").strip():
+                return
+            self.ctx.db.save_meal(name.value.strip(), entries)
+            self.ctx.page.pop_dialog()
+            self.ctx.toast(f"Saved '{name.value.strip()}' ({len(entries)} items)")
+            self.refresh()
+            self.ctx.page.update()
+
+        self.ctx.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Save as a meal"),
+            content=ft.Column([name, hint(f"{len(entries)} items · {sum(e['kcal'] for e in entries):.0f} kcal. "
+                                          "Add it to any day later with one click (Saved).")], tight=True, width=380),
+            actions=[ft.TextButton("Cancel", on_click=lambda e: self.ctx.page.pop_dialog()),
+                     ft.FilledButton("Save", on_click=save)]))
+
+    def _pick_saved(self, key: str) -> None:
+        meals = self.ctx.db.saved_meals()
+
+        def add(m):
+            n = self.ctx.db.log_saved_meal(m["id"], self.day, key)
+            self.ctx.page.pop_dialog()
+            self.ctx.toast(f"Added '{m['name']}' ({n} items)")
+            self._changed()
+
+        def delete(m):
+            self.ctx.db.delete_saved_meal(m["id"])
+            self.ctx.page.pop_dialog()
+            self._pick_saved(key)
+
+        rows = [ft.ListTile(
+            title=ft.Text(m["name"], weight=ft.FontWeight.W_600),
+            subtitle=ft.Text(f"{m['kcal']:.0f} kcal · " + ", ".join(i["food_name"] for i in m["items"])[:120],
+                             size=11, max_lines=2),
+            trailing=ft.Row([ft.IconButton(ft.Icons.DELETE_OUTLINE, tooltip="Delete", on_click=lambda e, m=m: delete(m)),
+                             ft.IconButton(ft.Icons.ADD_CIRCLE, icon_color=ACCENT, tooltip="Add",
+                                           on_click=lambda e, m=m: add(m))], tight=True, spacing=0),
+            on_click=lambda e, m=m: add(m)) for m in meals]
+        self.ctx.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Saved meals"),
+            content=ft.Column(rows or [hint("No saved meals yet. Log a meal, then press the bookmark icon "
+                                            "on that meal to save it.")], tight=True, width=460,
+                              scroll=ft.ScrollMode.AUTO),
+            actions=[ft.TextButton("Close", on_click=lambda e: self.ctx.page.pop_dialog())]))
+
     def _copy_yesterday(self, meal: str) -> None:
         n = self.ctx.db.copy_meal(self.day - timedelta(days=1), self.day, meal)
         self.ctx.toast(f"Copied {n} item(s) from the previous day" if n else "Nothing logged there the previous day")
@@ -220,6 +269,10 @@ class TodayView:
                           on_click=lambda e: AddFoodDialog(self.ctx, self.day, key, self._changed).open()),
             ft.TextButton("Quick", icon=ft.Icons.BOLT, tooltip="Quick add calories",
                           on_click=lambda e: QuickAddDialog(self.ctx, self.day, self._changed, key).open()),
+            ft.TextButton("Saved", icon=ft.Icons.BOOKMARKS_OUTLINED, tooltip="Add one of your saved meals",
+                          on_click=lambda e: self._pick_saved(key)),
+            *([ft.IconButton(ft.Icons.BOOKMARK_ADD_OUTLINED, tooltip="Save these items as a meal", icon_size=18,
+                             on_click=lambda e: self._save_meal(key, label, entries))] if entries else []),
             ft.IconButton(ft.Icons.CONTENT_COPY, tooltip="Copy from previous day", icon_size=18,
                           on_click=lambda e: self._copy_yesterday(key)),
         ], spacing=0, wrap=True)

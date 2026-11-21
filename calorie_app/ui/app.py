@@ -235,6 +235,23 @@ async def download_missing_sources(ctx: AppContext, shell: "Shell") -> None:
         ctx.toast(f"Couldn't download: {', '.join(failed)}. Will retry next start.", error=True)
 
 
+async def reminder_loop(ctx: AppContext) -> None:
+    """Checks the user's reminders every 20 s; shows a Windows notification + an in-app message."""
+    from datetime import datetime
+
+    from .. import reminders as rem
+    fired: set = set()
+    while True:
+        try:
+            for r in rem.due(ctx.db.reminders(), datetime.now(), fired):
+                fired.add((r["id"], datetime.now().date().isoformat()))
+                rem.notify(r["title"], "Sablja Calorie Counter")
+                ctx.toast(f"⏰ {r['title']}")
+        except Exception:  # never let a reminder problem crash the app
+            pass
+        await asyncio.sleep(20)
+
+
 async def main(page: ft.Page) -> None:
     page.title = "Sablja Calorie Counter"
     page.window.icon = str(PROJECT_ROOT / "assets" / "icon.ico")  # regenerate with tools/make_icon.py
@@ -272,6 +289,7 @@ async def main(page: ft.Page) -> None:
             ctx.toast(f"Couldn't set up the food databases ({err}). They will be retried from the Foods tab.", error=True)
         page.controls.clear()
 
+    page.run_task(reminder_loop, ctx)
     page.run_task(download_missing_sources, ctx, shell)  # FAO tables etc. (not bundled), in the background
     if settings.get("onboarded") != "1":
         page.add(OnboardingView(ctx, shell.after_setup).control)

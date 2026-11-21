@@ -86,11 +86,11 @@ def test_migration_from_v1(tmp_path):
         INSERT INTO foods(fdc_id, name, source, kcal) VALUES (42, 'Old food', 'USDA SR Legacy', 100);""")
     con.close()
     d = Database(path)
-    assert d.query("PRAGMA user_version")[0][0] == 3
+    assert d.query("PRAGMA user_version")[0][0] == 4
     f = d.search_foods("old", 1)[0]
     assert f.source_code == "42"
     d.close()
-    assert Database(path).query("PRAGMA user_version")[0][0] == 3  # idempotent
+    assert Database(path).query("PRAGMA user_version")[0][0] == 4  # idempotent
 
 
 def test_log_water_weight_quickadd(db):

@@ -10,6 +10,7 @@ import flet as ft
 from .. import lifting as lf
 from ..figure_png import bodymap_png, step_png
 from .common import ACCENT, AppContext, card, columns, hint, section_title
+from .sets import SetsPanel, progress_overview, summary
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 FOCUS = "focus"
@@ -39,8 +40,9 @@ def muscles_text(e: lf.Exercise) -> str:
     return out
 
 
-def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> None:
-    """Detail dialog: muscle map + numbered steps (figures) + tips."""
+def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None, on_saved=None) -> None:
+    """Detail dialog: set logging + progress, muscle map, numbered steps (figures), tips."""
+    panel = SetsPanel(ctx, e, sets, on_saved)
     wide = ctx.wide
     step_scale = 1.05 if wide else 0.76
     steps = []
@@ -59,6 +61,8 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> N
              _chip(sets or e.reps, ACCENT)]
     content = ft.Column([
         ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
+        ft.Container(panel.control, padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.05, ACCENT),
+                     border=ft.Border.all(1, ft.Colors.with_opacity(0.3, ACCENT))),
         ft.Row([
             ft.Image(src=bodymap_png(e.primary, e.secondary, 1.6), width=240 * 0.8, height=238 * 0.8),
             ft.Column([
@@ -81,7 +85,14 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None) -> N
         actions=[ft.FilledButton("Close", on_click=lambda ev: ctx.page.pop_dialog())]))
 
 
-def exercise_tile(ctx: AppContext, e: lf.Exercise, sets: str | None = None, index: int | None = None) -> ft.Container:
+def exercise_tile(ctx: AppContext, e: lf.Exercise, sets: str | None = None, index: int | None = None,
+                  on_saved=None) -> ft.Container:
+    last_day, last_rows = ctx.db.last_session(e.key)
+    done_today = last_day == date.today().isoformat()
+    last = ([ft.Text(("Done today: " if done_today else f"Last ({date.fromisoformat(last_day):%d %b}): ")
+                     + summary(last_rows, ctx.settings.get("units") == "imperial"), size=11,
+                     color=ft.Colors.GREEN_700 if done_today else ft.Colors.ON_SURFACE_VARIANT,
+                     weight=ft.FontWeight.W_500)] if last_day else [])
     thumb = ft.Image(src=step_png(e.key, min(1, len(e.steps) - 1), 0.84), width=240 * 0.42, height=238 * 0.42)
     title = f"{index}. {e.name}" if index else e.name
     return ft.Container(ft.Row([
@@ -91,9 +102,12 @@ def exercise_tile(ctx: AppContext, e: lf.Exercise, sets: str | None = None, inde
             ft.Text(sets or e.reps, size=13, color=ACCENT, weight=ft.FontWeight.W_500),
             ft.Text(muscles_text(e), size=11, color=ft.Colors.ON_SURFACE_VARIANT, max_lines=2),
             ft.Text(e.equipment, size=11, color=ft.Colors.ON_SURFACE_VARIANT),
+            *last,
         ], spacing=1, expand=True),
-        ft.Icon(ft.Icons.CHEVRON_RIGHT, color=ft.Colors.ON_SURFACE_VARIANT),
-    ], spacing=10), padding=6, border_radius=12, ink=True, on_click=lambda ev: open_exercise(ctx, e, sets))
+        ft.Icon(ft.Icons.CHECK_CIRCLE if done_today else ft.Icons.CHEVRON_RIGHT,
+                color=ft.Colors.GREEN_600 if done_today else ft.Colors.ON_SURFACE_VARIANT),
+    ], spacing=10), padding=6, border_radius=12, ink=True,
+        on_click=lambda ev: open_exercise(ctx, e, sets, on_saved))
 
 
 class WeightsView:
@@ -128,7 +142,15 @@ class WeightsView:
 
     # ---- rendering ------------------------------------------------------------------------
     def refresh(self) -> None:
-        self.body.controls = [columns(self.ctx.wide, [self._plan_card()], [self._library_card()], 1, 1)]
+        progress = progress_overview(self.ctx, lambda ex: open_exercise(self.ctx, ex, None, self._saved))
+        left = [self._plan_card()] + ([card(section_title("Progress", ft.Icons.TRENDING_UP,
+                                                          hint("estimated 1-rep max, first vs last session")),
+                                            *progress)] if progress else [])
+        self.body.controls = [columns(self.ctx.wide, left, [self._library_card()], 1, 1)]
+
+    def _saved(self) -> None:
+        self.refresh()
+        self.ctx.page.update()
 
     def _plan_card(self) -> ft.Container:
         key = self.program_key
@@ -157,7 +179,8 @@ class WeightsView:
         if day is None:
             controls.append(hint("Recovery is when muscles grow. A walk, mobility work or light cardio is great today."))
         else:
-            controls += [exercise_tile(self.ctx, lf.BY_KEY[k], sets, i) for i, (k, sets) in enumerate(day.items, 1)]
+            controls += [exercise_tile(self.ctx, lf.BY_KEY[k], sets, i, self._saved)
+                         for i, (k, sets) in enumerate(day.items, 1)]
             controls += [
                 hint("Warm up 5-10 min first. Rest 1-2 min between sets (2-3 min on heavy compound lifts). "
                      "When you hit the top of the rep range in every set, add a little weight next time."),

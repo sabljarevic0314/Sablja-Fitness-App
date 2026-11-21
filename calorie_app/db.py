@@ -145,6 +145,39 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX IF NOT EXISTS idx_exercise_log_day ON exercise_log(day);
     """,
+    # v3 -> v4: saved meals, lifting sets (progress tracking), reminders
+    """
+    CREATE TABLE IF NOT EXISTS saved_meals (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS saved_meal_items (
+        id        INTEGER PRIMARY KEY,
+        meal_id   INTEGER NOT NULL REFERENCES saved_meals(id) ON DELETE CASCADE,
+        food_id   INTEGER REFERENCES foods(id) ON DELETE SET NULL,
+        food_name TEXT NOT NULL,
+        grams     REAL NOT NULL,           -- 0 = quick add (kcal only)
+        kcal      REAL NOT NULL            -- used for quick adds / when the food was deleted
+    );
+    CREATE TABLE IF NOT EXISTS workout_sets (
+        id           INTEGER PRIMARY KEY,
+        day          TEXT NOT NULL,
+        exercise_key TEXT NOT NULL,        -- lifting.EXERCISES key
+        set_no       INTEGER NOT NULL,
+        weight_kg    REAL NOT NULL,        -- 0 = bodyweight
+        reps         INTEGER NOT NULL,
+        created_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_workout_sets ON workout_sets(exercise_key, day);
+    CREATE TABLE IF NOT EXISTS reminders (
+        id      INTEGER PRIMARY KEY,
+        title   TEXT NOT NULL,
+        time    TEXT NOT NULL,             -- 'HH:MM'
+        days    TEXT NOT NULL DEFAULT '0123456',  -- weekdays (Mon=0) it fires on
+        enabled INTEGER NOT NULL DEFAULT 1
+    );
+    """,
 ]
 
 # Sources that are created by the user rather than imported from an official table.
@@ -562,6 +595,93 @@ class Database:
         rows = self.query("""SELECT day, SUM(net_kcal) AS kcal FROM exercise_log
                              WHERE in_budget = 1 AND day BETWEEN ? AND ? GROUP BY day""", (_iso(start), _iso(end)))
         return {r["day"]: r["kcal"] for r in rows}
+
+    # ---- saved meals -------------------------------------------------------------------------
+    def save_meal(self, name: str, entries) -> int:
+        """Store log entries (rows of log_entries) as a reusable meal."""
+        with self._lock, self.conn:
+            mid = self.conn.execute("INSERT INTO saved_meals(name, created_at) VALUES (?, ?)",
+                                    (name, datetime.now().isoformat(timespec="seconds"))).lastrowid
+            self.conn.executemany(
+                "INSERT INTO saved_meal_items(meal_id, food_id, food_name, grams, kcal) VALUES (?, ?, ?, ?, ?)",
+                [(mid, e["food_id"], e["food_name"], e["grams"], e["kcal"]) for e in entries])
+        return mid
+
+    def saved_meals(self) -> list[dict]:
+        meals = [dict(r) for r in self.query("SELECT * FROM saved_meals ORDER BY name COLLATE NOCASE")]
+        items = self.query("SELECT * FROM saved_meal_items ORDER BY id")
+        for m in meals:
+            m["items"] = [dict(i) for i in items if i["meal_id"] == m["id"]]
+            m["kcal"] = sum(i["kcal"] for i in m["items"])
+        return meals
+
+    def delete_saved_meal(self, meal_id: int) -> None:
+        self.execute("DELETE FROM saved_meals WHERE id = ?", (meal_id,))
+
+    def log_saved_meal(self, meal_id: int, day: date | str, meal: str) -> int:
+        """Add every item of a saved meal to the log (values recomputed from the food when it still exists)."""
+        items = self.query("SELECT * FROM saved_meal_items WHERE meal_id = ? ORDER BY id", (meal_id,))
+        foods = {f.id: f for f in self.foods_by_ids([i["food_id"] for i in items if i["food_id"]])}
+        n = 0
+        for i in items:
+            f = foods.get(i["food_id"]) if i["food_id"] else None
+            if f is not None and i["grams"] > 0:
+                self.add_entry(day, meal, f, i["grams"])
+            else:
+                label = i["food_name"].removeprefix(QUICK_ADD_NAME).lstrip(": ")
+                self.add_quick(day, meal, i["kcal"], label=label)
+            n += 1
+        return n
+
+    # ---- lifting sets ------------------------------------------------------------------------
+    def save_sets(self, day: date | str, exercise_key: str, sets: list[tuple[float, int]]) -> None:
+        """Replace that day's sets of one exercise with (weight_kg, reps) pairs."""
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._lock, self.conn:
+            self.conn.execute("DELETE FROM workout_sets WHERE day = ? AND exercise_key = ?", (_iso(day), exercise_key))
+            self.conn.executemany(
+                "INSERT INTO workout_sets(day, exercise_key, set_no, weight_kg, reps, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [(_iso(day), exercise_key, i, w, r, now) for i, (w, r) in enumerate(sets, 1) if r > 0])
+
+    def sets_for(self, exercise_key: str, day: date | str | None = None) -> list[sqlite3.Row]:
+        if day is not None:
+            return self.query("SELECT * FROM workout_sets WHERE exercise_key = ? AND day = ? ORDER BY set_no",
+                              (exercise_key, _iso(day)))
+        return self.query("SELECT * FROM workout_sets WHERE exercise_key = ? ORDER BY day, set_no", (exercise_key,))
+
+    def last_session(self, exercise_key: str, before: date | str | None = None) -> tuple[str | None, list]:
+        """(day, sets) of the most recent session of an exercise (optionally strictly before a day)."""
+        sql = "SELECT MAX(day) AS d FROM workout_sets WHERE exercise_key = ?"
+        params: list[Any] = [exercise_key]
+        if before is not None:
+            sql += " AND day < ?"
+            params.append(_iso(before))
+        d = self.query(sql, params)[0]["d"]
+        return (d, list(self.sets_for(exercise_key, d))) if d else (None, [])
+
+    def lifting_days(self, start: date | str, end: date | str) -> dict[str, int]:
+        rows = self.query("SELECT day, COUNT(*) AS n FROM workout_sets WHERE day BETWEEN ? AND ? GROUP BY day",
+                          (_iso(start), _iso(end)))
+        return {r["day"]: r["n"] for r in rows}
+
+    def trained_exercises(self) -> list[str]:
+        return [r["exercise_key"] for r in self.query(
+            "SELECT exercise_key, MAX(day) AS d FROM workout_sets GROUP BY exercise_key ORDER BY d DESC")]
+
+    # ---- reminders ---------------------------------------------------------------------------
+    def reminders(self) -> list[dict]:
+        return [dict(r) for r in self.query("SELECT * FROM reminders ORDER BY time, id")]
+
+    def save_reminder(self, rid: int | None, title: str, time: str, days: str, enabled: bool) -> int:
+        if rid:
+            self.execute("UPDATE reminders SET title = ?, time = ?, days = ?, enabled = ? WHERE id = ?",
+                         (title, time, days, int(enabled), rid))
+            return rid
+        return self.execute("INSERT INTO reminders(title, time, days, enabled) VALUES (?, ?, ?, ?)",
+                            (title, time, days, int(enabled)))
+
+    def delete_reminder(self, rid: int) -> None:
+        self.execute("DELETE FROM reminders WHERE id = ?", (rid,))
 
     # ---- water -----------------------------------------------------------------------------
     def get_water(self, day: date | str) -> int:
