@@ -1,0 +1,52 @@
+"""Paths and constants shared across the app."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+APP_NAME = "Sablja Calorie Counter"
+APP_VERSION = "1.0.0"
+REPO_URL = "https://github.com/sabljarevic0314/Sablja-Calorie-Counter"
+GITHUB_API = "https://api.github.com/repos/sabljarevic0314/Sablja-Calorie-Counter/releases/latest"
+UPDATE_ASSET = "SabljaCalorieCounter-Setup.exe"  # fixed asset name the updater looks for in each release
+UPDATE_REGISTRY_KEY = r"Software\SabljaCalorieCounter"  # written by installer/setup.iss
+
+# Donation links (label, url). The first one is the heart button in the header; all are listed in
+# Settings -> Support. Entries with an empty url are hidden.
+DONATE_LINKS: list[tuple[str, str]] = [
+    ("PayPal", ""),
+]
+DONATE_URL = next((url for _, url in DONATE_LINKS if url), "")
+
+
+def _default_data_dir() -> Path:
+    # Packaged build (`flet build windows`): the Flutter host starts Python with FLET_APP_STORAGE_DATA set
+    # and the program folder is read-only, so keep user data in %LOCALAPPDATA%. Dev checkout: ./data.
+    if os.environ.get("FLET_APP_STORAGE_DATA") or getattr(sys, "frozen", False):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / APP_NAME
+    return PROJECT_ROOT / "data"
+
+
+# All user data lives here. Override with SABLJA_DATA_DIR (e.g. for tests or demos).
+DATA_DIR = Path(os.environ.get("SABLJA_DATA_DIR") or _default_data_dir())
+DB_PATH = DATA_DIR / "app.db"
+RAW_DIR = DATA_DIR / "raw"
+
+# Meals, in display order. Keys are stored in the database - don't rename them.
+MEALS: list[tuple[str, str, str]] = [
+    # key, label, icon name (ft.Icons attribute)
+    ("breakfast", "Breakfast", "FREE_BREAKFAST"),
+    ("snack1", "Morning snack", "APPLE"),
+    ("lunch", "Lunch", "LUNCH_DINING"),
+    ("snack2", "Afternoon snack", "COOKIE"),
+    ("dinner", "Dinner", "DINNER_DINING"),
+]
+MEAL_KEYS = [m[0] for m in MEALS]
+MEAL_LABELS = {k: label for k, label, _ in MEALS}
+
+PHOTOS_DIR = DATA_DIR / "photos"  # journal photos (copied here, referenced relatively)

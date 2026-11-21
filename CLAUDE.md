@@ -1,0 +1,178 @@
+# Sablja Calorie Counter
+
+Windows desktop calorie counter + fitness guide. Python 3.14 + Flet 1.1 (Flutter UI) + SQLite. Desktop layout
+on wide windows, phone-style layout in Mini mode / narrow windows. Light theme only (dark mode -> maybe v2).
+AI features (Claude) were removed for 1.0 - the code lives on the local git branch `ai-v2` for a 2.0 release.
+
+## Run / test
+
+```bash
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python main.py                       # start (first run imports USDA SR Legacy, then setup wizard)
+.venv/Scripts/python -m pytest -q tests            # 35 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m calorie_app.sources        # list food databases + import status
+.venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
+.venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
+SABLJA_DATA_DIR=<dir> .venv/Scripts/python main.py # run against another data dir (demos/screenshots)
+SABLJA_START_VIEW=Fitness:weights ...main.py       # open on a page (Today, Fitness[:cardio|weights], ..., Settings)
+.venv/Scripts/python tools/preview_figures.py <dir> [filter]  # render exercise figures to PNG sheets to check them
+```
+If `build/windows` exists, `flet run`/main.py uses that packaged exe as its client - delete it for dev runs.
+In VSCodium: F5 "Run Calorie Counter", Testing panel for pytest (.vscode/ configs).
+
+## Ground rules (decided with the user)
+
+- **Official food data only.** Nutrient values come from government/university food-composition tables.
+  No crowdsourced sources (no Open Food Facts, MyFitnessPal, Nutritionix...). Every food row stores its
+  `source` (+ `source_code`) and the UI always shows it. Licence + attribution live in `sources.SOURCES`.
+- **(v2, branch ai-v2) The AI never supplies calorie/nutrient numbers.** Claude only splits text/photos into
+  items, picks matches among DB candidates and composes meal ideas from DB foods; values come from the DB.
+- Log rows **snapshot** kcal/macros at log time, so re-importing foods never rewrites history.
+- **Non-database foods (decided 2026-11-20):** allowed only as (a) recipes built from DB foods,
+  (b) values copied from a package label - source `Label (user-entered)`, flagged in the UI, and (c) quick-add
+  kcal (log row with `food_id NULL`, `grams = 0`). Nothing else may create food values.
+- **Calendar colours (decided 2026-11-20):** diverging. Green within ±10 % of that day's target; over
+  10-20 % amber, >20 % red; under 10-30 % light blue, >30 % dark blue + warning icon. Today = outline only,
+  "in progress", never rated. Each day is rated against the target that applied on that day (`daily_targets`).
+- Never derive kcal from incomplete macros: an imported food without energy is kept only if protein, carbs
+  and fat were all analysed (then 4/4/9); otherwise it's skipped (USDA Foundation has partial analyses).
+
+## Food databases (calorie_app/sources/)
+
+| key | label (stored in foods.source - never rename) | foods | notes |
+|---|---|---|---|
+| usda_sr | USDA SR Legacy | 7,793 | seeded on first run |
+| usda_foundation | USDA Foundation | 378 | 2026-04-30 release (2026-10-29 release is missing food.csv) |
+| usda_fndds | USDA FNDDS | 5,431 | mixed dishes as eaten; legacy nutrient numbers (208, 203 ...) |
+| cnf | Canadian Nutrient File | 5,690 | cp1252 CSVs; portions = conversion factor × 100 g |
+| ciqual | Ciqual (France) | 3,403 | English xlsx from Zenodo; decimal commas, '< 0,2', 'traces' |
+| cofid | CoFID (UK) | 2,854 | xlsx sheets 1.3 Proximates + 1.4 Inorganics; 'N' = n/a, 'Tr' = 0 |
+| fineli | Fineli (Finland) | - | **manual download** (Cloudflare blocks scripts); semicolon CSV, kJ, decimal commas |
+| mext | MEXT (Japan) | 2,538 | 2023 values (JP xlsx) + English names from the 2015 English table by food number; 416 keep JP names |
+| taiwan | Taiwan FDA | 2,213 | long-format CSV (row per nutrient) in a zip; names "English (中文)"; categories translated |
+| smiling | SMILING (SE Asia) | 617 | 5 FAO/INFOODS xlsx (Cambodia, Indonesia, Laos, Thailand, Vietnam); codes "Laos:01005" |
+| bangladesh | Bangladesh (INFS) | 381 | energy cell is "(kcal)kJ", e.g. "(324)1360"; skip stats rows (n, SD) |
+| wafct | FAO/INFOODS West Africa | 1,028 | sheet "03 NV_sum_39"; group heading rows give categories |
+
+infoods.py parses the FAO/INFOODS-style tables with an explicit column map per table (`TABLES`), because
+some sheets contain broken "original" columns (e.g. Cambodia kcal 476666666666667).
+Licences: FAO tables (WAFCT, Bangladesh, SMILING) = free for private/non-commercial use with acknowledgement -
+**commercial use of the app would need FAO permission** (copyright@fao.org). Taiwan = Open Government Data
+Licence v1.0. Never redistribute raw files; the app downloads them on the user's machine.
+`write()` clamps tiny negatives (-2..0 g, USDA carbs by difference) to 0 and drops implausible rows
+(`plausible()`: kcal 0-950, macros <= 112 g - CoFID sugar is 105 g as monosaccharide equivalents).
+
+Not added (decided 2026-11-21, user asked for India/China/Korea):
+- **India IFCT 2017**: only a copyrighted NIN PDF; the GitHub CSV is an unofficial transcription -> breaks the
+  official-only rule. Bangladesh covers many South Asian staples (rice, dal/lentils, fish, vegetables).
+- **China**: official tables are print-only; all digital copies are AI/OCR transcriptions -> not official.
+  Taiwan FDA covers Chinese cooking instead.
+- **Korea (RDA)**: data.go.kr dataset 15137343 ("no usage restrictions") but download needs a logged-in
+  account; koreanfood.rda.go.kr has a TLS certificate mismatch (don't bypass). Food names Korean-only.
+  Plan: user downloads the CSV/Excel, then write a parser against the real file.
+- Kenya 2018 / Malawi 2019: PDF only.
+
+Files are cached in `data/raw/<key>/` (names from the URL, or `Source.file_names`). Importer = `parse(paths, progress) -> records`, shared `write()`
+upserts on `(source, source_code)` so food ids (favorites, recipes, log links) survive re-imports.
+Carbs basis differs: USDA/CNF/MEXT = total by difference (incl. fibre); Ciqual/CoFID/Fineli = available carbs.
+Possible next sources (licence check needed): BLS (DE), NEVO (NL), Frida (DK), Swiss FCDB, Korean RDA, TACO (BR).
+Balkan dishes (sarma, burek, ćevapi) are in none of them -> recipes.
+
+## Layout
+
+```
+main.py                      entry -> calorie_app.ui.app.main
+calorie_app/
+  config.py                  data paths (SABLJA_DATA_DIR / %LOCALAPPDATA% when packaged), meals, version, repo, donate links
+  db.py                      schema + versioned MIGRATIONS (PRAGMA user_version) + all queries
+  sources/                   official DB registry/download/writer + one parser per source (_util: num(), ArchiveFiles)
+  nutrition.py               BMR/TDEE/targets, classify_day (diverging), day_score, lifestyle->activity, weight trend
+  insights.py                rule-based insights, typical_portion(), what_can_i_eat()
+  units.py                   kg/lb/stone, cm/ft-in, g/oz (storage is always metric)
+  photos.py                  journal photos -> data/photos/YYYY-MM/ (re-encoded JPEG, EXIF stripped, thumbnails)
+  data_io.py                 foods/log CSV+JSON export/import; backup/restore .zip (app.db + photos) or .db
+  exercise.py                cardio: 100 activities, Compendium METs (level / speed / watts tables), ACSM treadmill
+  lifting.py                 100 lifting exercises (poses via IK helpers P/up/F/lie/seated/hang), muscles, programs
+  figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> primitives; props
+  bodymap.py / figure_png.py front+back muscle map; Pillow rasteriser with lru_cache (PNG bytes for ft.Image)
+  updates.py                 GitHub-release updater (sha256-verified installer download) + issue-report URLs
+  ui/
+    app.py                   Shell: window modes, NavigationRail (wide) / NavigationBar (narrow), wizard, seeding
+    common.py                AppContext (wide flag, current_targets() snapshots today), DAY_COLORS, layout helpers
+    onboarding.py            setup wizard (units, body, lifestyle, goal, water, summary)
+    profile_form.py          form shared by wizard + Goals (state kept metric; no callbacks while building)
+    today.py / add_food.py / custom_foods.py (label food, recipe, quick add)
+    fitness.py               Fitness tab = SegmentedButton: cardio.py (calculator, log, budget switch) /
+                             lifting.py (program week, today's workout, library, exercise dialog)
+    calendar_view.py / journal.py / insights.py / goals.py / foods.py
+    settings.py              gear icon in the header (not a nav tab): updates, report bug/feature, donate, about
+tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
+installer/setup.iss          Inno Setup script -> dist/SabljaCalorieCounter-Setup.exe (fixed name = update asset)
+tools/preview_figures.py     contact sheets of every exercise step (check drawings by eye after edits)
+tools/make_icon.py           generates assets/icon.png + icon.ico ("Sablja" = sabre-skewer across an S)
+data/                        app.db, raw/, photos/ - all gitignored (packaged app: %LOCALAPPDATA%)
+```
+
+## Domain rules
+
+- Meals (DB keys, don't rename): `breakfast, snack1, lunch, snack2, dinner`.
+- Target = BMR (Mifflin-St Jeor) × activity + rate × 7700 / 7; floor 1500 (m) / 1200 (f) unless manual
+  override; rate clamped ±1 kg/week. Activity comes from lifestyle answers (job + training days + steps,
+  snapped to the 5 standard levels) but stays editable.
+- `ctx.current_targets()` computes targets AND snapshots today's into `daily_targets` (startup, goal save, weigh-in).
+- Day score 0-100: calories 70 (linear to 0 at 30 % off) + water 20 + weigh-in 10. Streak = consecutive
+  completed days that were on/over/under (not very_over/very_under/none).
+- Weight trend: EMA alpha 0.1/day. Chart includes the goal line only if within 3 kg of the data range.
+- Exercise: kcal = MET × kg × h (gross, shown); net = (MET-1) × kg × h. Each exercise_log row snapshots
+  MET/weight/kcal and has `in_budget` (default from setting exercise_in_budget, off). `db.exercise_credit()`
+  adds net kcal of in-budget workouts to that day's target in Today, Calendar and Insights.
+- Lifting figures: side view faces right; angles absolute (0 down, 90 forward, 180 up). Use IK targets
+  (hand=/ankle=, abend/kbend pick the elbow/knee side) rather than raw angles where a bar path matters.
+  Sideways movements (raises, flys, pull-downs from behind) use view="front"/"back". After changing poses run
+  tools/preview_figures.py and look at the sheets; test_fitness checks every joint stays on the canvas.
+- Window modes (settings.window_mode): mini 460×900, normal 1320×880, borderless (custom drag bar + window
+  buttons), fullscreen (Esc exits); "always on top" toggle. Wide layout at page width >= 1000 px.
+
+## AI (v2 - branch `ai-v2`, not in 1.0)
+
+- Restoring it: ai.py, ui/ai_dialog.py, AI cards in insights/goals/onboarding, anthropic + pydantic deps.
+  Default model claude-opus-5-5; credentials in data/secrets.json (never in backups). Untested live (no key).
+
+## Flet 1.x gotchas (API differs from 0.2x tutorials)
+
+- `ft.run(main)`; dialogs `page.show_dialog()` / `page.pop_dialog()`; SnackBar is a dialog.
+- FilePicker is a service (`page.services.append`), `await fp.pick_files()/save_file()` return directly.
+- Dropdown: `on_select`, `ft.DropdownOption(key, text)`. Classes: `ft.Padding.symmetric`, `ft.Border.all`,
+  `ft.Alignment.CENTER`, `ft.BoxFit`. Images: pass bytes to `ft.Image(src=...)` (paths are unreliable).
+- **Never put an `expand=True` child in a `Row(wrap=True)`** - renders as a grey error box.
+- `max_width` on a Container inside a Row is ignored with expand; use `ResponsiveRow` + `col={...}`.
+- No built-in charts; weight chart = positioned Containers in a Stack.
+- Long work: `async def` handler + `await asyncio.to_thread(...)`, then `page.update()`.
+
+## Release / packaging
+
+- Repo: github.com/sabljarevic0314/Sablja-Calorie-Counter (public). Licence = proprietary personal-use
+  (same as Sablja Manga Reader). Donation links: `config.DONATE_LINKS` (heart button + Settings).
+- Version lives in 3 places: `config.APP_VERSION`, `pyproject.toml`, `installer/setup.iss` - bump together.
+- Build: Developer Mode must be on (Flutter plugin symlinks). In Git Bash set `PYTHONUTF8=1` or flet's
+  rich output crashes on cp1252: `PYTHONUTF8=1 .venv/Scripts/flet build windows --yes --no-rich-output`,
+  then `ISCC.exe installer/setup.iss`. Release: tag `vX.Y.Z`, attach `SabljaCalorieCounter-Setup.exe`
+  (the updater matches that exact asset name and requires GitHub's sha256 digest).
+- Packaged app: data in %LOCALAPPDATA%\Sablja Calorie Counter (detected via FLET_APP_STORAGE_DATA);
+  installer writes HKCU|HKLM\Software\SabljaCalorieCounter\InstallDir -> enables in-app install.
+
+## Status / roadmap
+
+- v0.1 (2026-11-20): core app, USDA SR Legacy, goals, calendar, AI logging, import/export, icon.
+- v0.2 (2026-11-21): desktop layout + window modes, setup wizard, units (lb/stone/oz/ft), diverging calendar
+  with per-day targets, recipes / label foods / quick add, 7 official databases (+ Fineli manual), journal
+  with photos + progress comparison, Insights (rules, what-can-I-eat, AI meal idea, AI coach).
+- 2026-11-21: + Taiwan FDA, SMILING (SE Asia), Bangladesh, FAO West Africa -> 11 databases, 32,325 foods;
+  plausibility filter in sources.write().
+- v1.0.0 (2026-11-21, first public release): AI + dark mode removed; Fitness tab (cardio calculator with 100
+  activities + log + optional budget credit; weight-training guide with 100 illustrated exercises, 6 programs +
+  single-muscle focus); Settings (updater, bug/feature report, donate, about); installer; packaged build.
+- Next ideas: v2 = AI back + dark mode. Saved meals ("my usual breakfast"), body measurements, Windows
+  reminders, fasting timer, multiple profiles, Bosnian/Croatian/Serbian UI language, automatic weekly backups,
+  logging sets/weights per lifting exercise (progress tracking).
+- Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).

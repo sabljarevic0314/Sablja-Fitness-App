@@ -1,0 +1,306 @@
+"""Official food-composition databases: registry, download, and a shared writer.
+
+Each source module exposes `parse(paths: list[Path], progress) -> Iterable[FoodRecord]`.
+Only data files are read (CSV/XLSX inside zips); nothing downloaded is ever executed.
+
+CLI:
+    python -m calorie_app.sources                # list sources and import status
+    python -m calorie_app.sources usda_fndds     # download + import one source
+    python -m calorie_app.sources fineli path.zip  # import a manually downloaded file
+"""
+
+from __future__ import annotations
+
+import sys
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable, TypedDict
+
+from ..config import RAW_DIR
+from ..db import Database
+
+ProgressFn = Callable[[str], None]
+USER_AGENT = "Mozilla/5.0 (compatible; SabljaCalorieCounter/0.2)"
+
+
+class FoodRecord(TypedDict, total=False):
+    code: str           # id inside the source dataset (required)
+    name: str           # English where available (required)
+    category: str | None
+    kcal: float | None  # per 100 g edible portion
+    protein: float | None
+    carbs: float | None
+    fat: float | None
+    fiber: float | None
+    sugar: float | None
+    sodium: float | None  # mg
+    fdc_id: int | None    # USDA only
+    portions: list[tuple[str, float]]  # (label, grams)
+
+
+@dataclass
+class Source:
+    key: str
+    label: str              # stored in foods.source - never change once shipped
+    region: str
+    country: str
+    edition: str
+    license: str
+    attribution: str
+    homepage: str
+    parser: str             # module name in this package
+    files: list[str] = field(default_factory=list)  # direct download URLs (empty = manual download)
+    manual: str = ""        # instructions when files can't be downloaded automatically
+    manual_exts: tuple[str, ...] = ("zip",)
+    notes: str = ""
+    file_names: list[str] = field(default_factory=list)  # local names when the URL doesn't end in one
+
+    @property
+    def downloadable(self) -> bool:
+        return bool(self.files)
+
+
+SOURCES: list[Source] = [
+    Source(
+        key="usda_sr", label="USDA SR Legacy", region="Americas", country="USA", edition="2018-04",
+        license="Public domain (CC0 1.0)",
+        attribution="U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: SR Legacy.",
+        homepage="https://fdc.nal.usda.gov/", parser="usda",
+        files=["https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip"],
+        notes="~7,800 generic foods with household portions. The classic reference table.",
+    ),
+    Source(
+        key="usda_foundation", label="USDA Foundation", region="Americas", country="USA", edition="2026-04",
+        license="Public domain (CC0 1.0)",
+        attribution="U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: Foundation Foods.",
+        homepage="https://fdc.nal.usda.gov/", parser="usda",
+        files=["https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-04-30.zip"],
+        notes="~470 foods with new laboratory analyses (raw ingredients).",
+    ),
+    Source(
+        key="usda_fndds", label="USDA FNDDS", region="Americas", country="USA", edition="2021-2023",
+        license="Public domain (CC0 1.0)",
+        attribution="U.S. Department of Agriculture, Agricultural Research Service. FoodData Central: "
+                    "Food and Nutrient Database for Dietary Studies 2021-2023.",
+        homepage="https://fdc.nal.usda.gov/", parser="usda",
+        files=["https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip"],
+        notes="~5,400 foods as eaten, incl. mixed dishes (pasta dishes, stews, sandwiches) with portions.",
+    ),
+    Source(
+        key="cnf", label="Canadian Nutrient File", region="Americas", country="Canada", edition="2015",
+        license="Open Government Licence - Canada",
+        attribution="Health Canada. Canadian Nutrient File (CNF), 2015.",
+        homepage="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data.html",
+        parser="cnf",
+        files=["https://www.canada.ca/content/dam/hc-sc/migration/hc-sc/fn-an/alt_formats/zip/nutrition/"
+               "fiche-nutri-data/cnf-fcen-csv.zip"],
+        notes="~5,700 foods incl. Canadian products and household measures.",
+    ),
+    Source(
+        key="ciqual", label="Ciqual (France)", region="Europe", country="France", edition="2025",
+        license="Etalab Open Licence 2.0 / CC BY 4.0",
+        attribution="Anses. 2025. Ciqual French food composition table.",
+        homepage="https://ciqual.anses.fr/", parser="ciqual",
+        files=["https://zenodo.org/records/17550133/files/Table%20Ciqual%202025_ENG_2025_11_03.xlsx?download=1"],
+        notes="~3,500 foods (English names) incl. many European dishes and prepared foods.",
+    ),
+    Source(
+        key="cofid", label="CoFID (UK)", region="Europe", country="United Kingdom", edition="2021",
+        license="Open Government Licence v3.0",
+        attribution="Public Health England (2021). McCance and Widdowson's Composition of Foods Integrated Dataset.",
+        homepage="https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid",
+        parser="cofid",
+        files=["https://assets.publishing.service.gov.uk/media/60538b91e90e07527df82ae4/"
+               "McCance_Widdowsons_Composition_of_Foods_Integrated_Dataset_2021..xlsx"],
+        notes="~2,900 UK foods and recipes.",
+    ),
+    Source(
+        key="fineli", label="Fineli (Finland)", region="Europe", country="Finland", edition="Release 20",
+        license="CC BY 4.0",
+        attribution="Finnish Institute for Health and Welfare (THL). Fineli - Finnish food composition database.",
+        homepage="https://fineli.fi/fineli/en/avoin-data", parser="fineli",
+        manual="fineli.fi blocks automated downloads. Open fineli.fi/fineli/en/avoin-data in your browser, "
+               "download 'Basic package 2' (zip), then import that file here.",
+        notes="~4,200 foods incl. Nordic dishes, with household portions.",
+    ),
+    Source(
+        key="mext", label="MEXT (Japan)", region="Asia", country="Japan", edition="8th rev. 2023 (2026 errata)",
+        license="Government of Japan Standard Terms of Use (CC BY 4.0 compatible) - cite the source",
+        attribution="MEXT. Standard Tables of Food Composition in Japan (Eighth Revised Edition), 2023. "
+                    "English names from the 2015 English edition.",
+        homepage="https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html", parser="mext",
+        files=["https://www.mext.go.jp/content/20260327-mxt_kagsei-mext-000029402_02.xlsx",
+               "https://www.mext.go.jp/component/english/__icsFiles/afieldfile/2017/12/25/1374049_1r12_1.xlsx"],
+        notes="~2,500 Japanese foods. Foods added after 2015 keep their Japanese names.",
+    ),
+    Source(
+        key="taiwan", label="Taiwan FDA", region="Asia", country="Taiwan", edition="2026 open data",
+        license="Open Government Data License, version 1.0 (Taiwan) - CC BY 4.0 compatible",
+        attribution="Taiwan Food and Drug Administration, Ministry of Health and Welfare. Food Nutrition Database.",
+        homepage="https://data.gov.tw/en/datasets/8543", parser="taiwan",
+        files=["https://data.fda.gov.tw/data/opendata/export/20/csv"], file_names=["fda_nutrition_20.zip"],
+        notes="~2,200 foods common in Chinese / Taiwanese cooking; most have English names.",
+    ),
+    Source(
+        key="smiling", label="SMILING (SE Asia)", region="Asia", country="Cambodia, Indonesia, Laos, Thailand, Vietnam",
+        edition="2013",
+        license="© FAO - free for private and non-commercial use with acknowledgement",
+        attribution="SMILING project (EU FP7) with FAO/INFOODS. Food composition tables for Cambodia, Indonesia, "
+                    "Laos, Thailand and Vietnam.",
+        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/asia/en/", parser="infoods",
+        files=[f"https://www.fao.org/fileadmin/templates/food_composition/documents/FCT_SMILING_PROJECT_ASIA/"
+               f"D3_5a_SMILING_FCT_{c}_protected.xlsx"
+               for c in ("_Cambodia_010813", "Indonesia_070813", "Laos_010813", "Thailand_150513", "Vietnam_180713")],
+        notes="~700 key foods of mainland/maritime Southeast Asia (rice, noodles, fish, local vegetables).",
+    ),
+    Source(
+        key="bangladesh", label="Bangladesh (INFS)", region="Asia", country="Bangladesh", edition="2013",
+        license="© FAO / INFS Univ. of Dhaka - free for private and non-commercial use with acknowledgement",
+        attribution="Shaheen N. et al. 2013. Food Composition Table for Bangladesh. Institute of Nutrition and "
+                    "Food Science, University of Dhaka (FAO/INFOODS).",
+        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/asia/en/", parser="infoods",
+        files=["https://www.fao.org/fileadmin/templates/food_composition/documents/FCDB_7_4_14.xlsx"],
+        notes="~380 South Asian foods (rice, dal, fish, vegetables, sweets) - also useful for Indian cooking.",
+    ),
+    Source(
+        key="wafct", label="FAO/INFOODS West Africa", region="Africa", country="15 West African countries",
+        edition="2019",
+        license="© FAO 2020 - free for private and non-commercial use with acknowledgement",
+        attribution="Vincent A. et al. 2020. FAO/INFOODS Food Composition Table for Western Africa (2019). FAO, Rome.",
+        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/africa/en/", parser="infoods",
+        files=["https://www.fao.org/fileadmin/user_upload/faoweb/2020/WAFCT_2019.xlsx"],
+        notes="~1,000 foods incl. traditional dishes (fufu, stews, sauces, porridges).",
+    ),
+]
+BY_KEY = {s.key: s for s in SOURCES}
+REGIONS = ["Americas", "Europe", "Asia", "Africa"]
+BY_LABEL = {s.label: s for s in SOURCES}
+
+
+# ---- download ----------------------------------------------------------------------------
+def _filename(url: str) -> str:
+    return urllib.parse.unquote(Path(urllib.parse.urlparse(url).path).name)
+
+
+def local_paths(src: Source) -> list[Path]:
+    names = src.file_names or [_filename(u) for u in src.files]
+    return [RAW_DIR / src.key / n for n in names]
+
+
+def download(src: Source, progress: ProgressFn = print) -> list[Path]:
+    """Download a source's files into data/raw/<key>/ (cached). Returns local paths."""
+    (RAW_DIR / src.key).mkdir(parents=True, exist_ok=True)
+    paths = []
+    for url, dest in zip(src.files, local_paths(src)):
+        if not (dest.exists() and dest.stat().st_size > 0):
+            progress(f"Downloading {dest.name} ...")
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            tmp = dest.with_suffix(dest.suffix + ".part")
+            with urllib.request.urlopen(req, timeout=180) as resp, open(tmp, "wb") as out:
+                while chunk := resp.read(1 << 16):
+                    out.write(chunk)
+            tmp.replace(dest)
+        paths.append(dest)
+    return paths
+
+
+# ---- write -------------------------------------------------------------------------------
+def plausible(kcal: float, r: FoodRecord) -> bool:
+    """Reject physically impossible rows (broken spreadsheet cells, unit mix-ups).
+    Per 100 g: energy 0-950 kcal (pure fat ~900), macros together <= 112 g. Carbs/sugars may slightly exceed
+    100 g because some tables (UK CoFID) express them as monosaccharide equivalents (white sugar = 105 g)."""
+    macros = [r.get(k) or 0 for k in ("protein", "carbs", "fat")]
+    if not 0 <= kcal <= 950 or any(not 0 <= m <= 110 for m in macros) or sum(macros) > 112:
+        return False
+    return all(r.get(k) is None or 0 <= r[k] <= 110 for k in ("fiber", "sugar")) and \
+        (r.get("sodium") is None or 0 <= r["sodium"] <= 40000)
+
+
+
+def write(db: Database, src: Source, records: Iterable[FoodRecord], progress: ProgressFn = print) -> int:
+    """Upsert records keyed by (source, source_code), so food ids - and with them favorites,
+    recipes and log links - survive re-imports. Portions of touched foods are replaced."""
+    rows, portions = [], []
+    skipped = implausible = 0
+    for r in records:
+        if not r.get("name") or not r.get("code"):
+            continue
+        for k in ("protein", "carbs", "fat", "fiber", "sugar"):
+            v = r.get(k)
+            if v is not None and -2 <= v < 0:  # e.g. USDA 'carbs by difference' -0.5 g in meat: rounding, means 0
+                r[k] = 0.0
+        kcal = r.get("kcal")
+        if kcal is None:
+            # Only derive energy (Atwater 4/4/9) when all three macros were analysed; a partial
+            # analysis (e.g. protein + water only) would produce a badly wrong value.
+            if any(r.get(k) is None for k in ("protein", "carbs", "fat")):
+                skipped += 1
+                continue
+            kcal = 4 * r["protein"] + 4 * r["carbs"] + 9 * r["fat"]
+        if not plausible(kcal, r):
+            implausible += 1
+            continue
+        rows.append((src.label, str(r["code"]), r.get("fdc_id"), " ".join(r["name"].split()), r.get("category"),
+                     kcal, r.get("protein") or 0, r.get("carbs") or 0, r.get("fat") or 0,
+                     r.get("fiber"), r.get("sugar"), r.get("sodium")))
+        portions.append((str(r["code"]), r.get("portions") or []))
+
+    notes = ([f"{skipped:,} without energy data"] if skipped else []) + \
+            ([f"{implausible:,} with impossible values"] if implausible else [])
+    progress(f"Writing {len(rows):,} foods" + (f" (skipped {', '.join(notes)})" if notes else "") + " ...")
+    with db._lock, db.conn:
+        db.conn.executemany(
+            """INSERT INTO foods(source, source_code, fdc_id, name, category, kcal, protein, carbs, fat, fiber, sugar, sodium)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(source, source_code) DO UPDATE SET
+                 fdc_id=excluded.fdc_id, name=excluded.name, category=excluded.category, kcal=excluded.kcal,
+                 protein=excluded.protein, carbs=excluded.carbs, fat=excluded.fat, fiber=excluded.fiber,
+                 sugar=excluded.sugar, sodium=excluded.sodium""",
+            rows,
+        )
+        ids = {code: fid for code, fid in db.conn.execute(
+            "SELECT source_code, id FROM foods WHERE source = ?", (src.label,))}
+        db.conn.executemany("DELETE FROM portions WHERE food_id = ?", [(ids[c],) for c, _ in portions if c in ids])
+        db.conn.executemany(
+            "INSERT INTO portions(food_id, label, grams) VALUES (?, ?, ?)",
+            [(ids[c], label, g) for c, ps in portions if c in ids for label, g in ps if g and g > 0],
+        )
+    progress(f"Done: {len(rows):,} foods from {src.label}.")
+    return len(rows)
+
+
+def import_source(db: Database, key: str, paths: list[Path] | None = None, progress: ProgressFn = print) -> int:
+    """Import a source from given files, or download it first when it's downloadable."""
+    import importlib
+
+    src = BY_KEY[key]
+    if paths is None:
+        if not src.downloadable:
+            raise ValueError(src.manual)
+        paths = download(src, progress)
+    parser = importlib.import_module(f"{__name__}.{src.parser}")
+    progress(f"Reading {src.label} ...")
+    return write(db, src, parser.parse([Path(p) for p in paths], progress), progress)
+
+
+def ensure_seeded(db: Database, progress: ProgressFn = print) -> None:
+    """First run: import USDA SR Legacy so search works out of the box."""
+    if db.food_count() == 0:
+        import_source(db, "usda_sr", progress=progress)
+
+
+def main(argv: list[str]) -> int:
+    db = Database()
+    counts = dict(db.foods_by_source())
+    if len(argv) < 2:
+        for s in SOURCES:
+            print(f"{s.key:16} {s.label:24} {counts.get(s.label, 0):>6,} foods   {s.license}")
+        return 0
+    import_source(db, argv[1], [Path(p) for p in argv[2:]] or None)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

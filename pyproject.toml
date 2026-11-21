@@ -1,0 +1,22 @@
+[project]
+name = "sablja-calorie-counter"
+version = "1.0.0"
+description = "Free Windows calorie counter and fitness guide built on official food-composition databases"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "flet==1.1.2",
+    "openpyxl==3.1.5",
+    "pillow==13.0.0",
+]
+
+[tool.flet]
+product = "Sablja Calorie Counter"
+company = "Sablja"
+copyright = "Copyright (C) 2026 Sablja"
+org = "com.sablja"
+
+[tool.flet.app]
+path = "."
+module = "main"
+exclude = ["data", "tests", "tools", "installer", "dist", ".vscode", ".pytest_cache", "CLAUDE.md", "README.md"]
