@@ -210,7 +210,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - Build pitfalls (seen 2026-11-21): the `flet` launcher prints nothing in Git Bash -> use
   `PYTHONUTF8=1 .venv/Scripts/python -m flet.cli build windows --yes --no-rich-output`. A running dev app
   locks build/windows (it is used as the dev client) -> build with `-o build/windows_release` and compile with
-  `MSYS_NO_PATHCONV=1 ISCC.exe '/DBuildDir=..uild\windows_release' 'installer\setup.iss'` (ISCC lives in
+  `MSYS_NO_PATHCONV=1 ISCC.exe '/DBuildDir=..\build\windows_release' 'installer\setup.iss'` (ISCC lives in
   %LOCALAPPDATA%\Programs\Inno Setup 6). After the folder rename, delete build/flutter/build (stale CMake cache).
   Smoke-test the packaged exe WITHOUT `VIRTUAL_ENV` set (the dev shell's venv var makes it hang on a blank window).
 - Packaged app: data in %LOCALAPPDATA%\Sablja Fitness App (detected via FLET_APP_STORAGE_DATA);
