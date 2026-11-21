@@ -8,7 +8,9 @@
 #define AppVersion "1.1.0"
 #define AppPublisher "Sablja"
 #define AppExe "sablja-fitness-app.exe"
-#define BuildDir "..\build\windows"
+#ifndef BuildDir
+  #define BuildDir "..\build\windows"
+#endif
 
 [Setup]
 AppId={{7C2E5B1A-4F3D-4E8B-9A61-5D0C3B2F8E17}
