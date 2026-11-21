@@ -55,7 +55,7 @@ class SettingsView:
                               on_click=lambda e, r=r: self._delete_reminder(r)),
             ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
         installed = rem.installed_exe() is not None and updates.is_installed()
-        auto = ft.Switch(label="Start Sablja Calorie Counter with Windows (so reminders work all day)",
+        auto = ft.Switch(label="Start Sablja Fitness App with Windows (so reminders work all day)",
                          value=rem.autostart_enabled(), disabled=not installed,
                          on_change=lambda e: self._autostart(e.control.value))
         return card(
@@ -67,7 +67,7 @@ class SettingsView:
             hint("Reminders appear as Windows notifications while the app is running."
                  + ("" if installed else " Starting with Windows is available in the installed version.")),
             ft.Row([ft.TextButton("Send a test notification", icon=ft.Icons.NOTIFICATIONS,
-                                  on_click=lambda e: rem.notify("Sablja Calorie Counter", "Reminders work!"))]),
+                                  on_click=lambda e: rem.notify("Sablja Fitness App", "Reminders work!"))]),
         )
 
     def _toggle_reminder(self, r: dict, on: bool) -> None:
@@ -172,7 +172,7 @@ class SettingsView:
                    for label, url in links]
         return card(
             section_title("Support the app", ft.Icons.VOLUNTEER_ACTIVISM),
-            ft.Text("Sablja Calorie Counter is free, has no ads and never sells your data. If it helps you, "
+            ft.Text("Sablja Fitness App is free, has no ads and never sells your data. If it helps you, "
                     "a small donation keeps it going."),
             ft.Row(buttons, wrap=True, spacing=10) if buttons else hint("Donation links coming soon."),
             ft.TextButton("Star the project on GitHub", icon=ft.Icons.STAR_OUTLINE, url=REPO_URL),
@@ -181,7 +181,7 @@ class SettingsView:
     def _about_card(self) -> ft.Container:
         return card(
             section_title("About", ft.Icons.INFO_OUTLINE),
-            ft.Text(f"Sablja Calorie Counter {APP_VERSION}"),
+            ft.Text(f"Sablja Fitness App {APP_VERSION}"),
             hint(f"Your data folder: {DATA_DIR}"),
             hint("Nutrient values come only from official food-composition tables; each food shows its source "
                  "and licence on the Foods page. The FAO/INFOODS tables are for private, non-commercial use."),

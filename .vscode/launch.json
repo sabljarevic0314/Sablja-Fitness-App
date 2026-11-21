@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run Calorie Counter",
+            "name": "Run Sablja Fitness App",
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/main.py",

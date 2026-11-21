@@ -8,12 +8,14 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-APP_NAME = "Sablja Calorie Counter"
+APP_NAME = "Sablja Fitness App"
+LEGACY_APP_NAME = "Sablja Calorie Counter"   # name up to v1.0.0; its data folder is moved on first start
+EXE_NAME = "sablja-fitness-app.exe"         # = pyproject name; installer/setup.iss AppExe
 APP_VERSION = "1.0.0"
-REPO_URL = "https://github.com/sabljarevic0314/Sablja-Calorie-Counter"
-GITHUB_API = "https://api.github.com/repos/sabljarevic0314/Sablja-Calorie-Counter/releases/latest"
-UPDATE_ASSET = "SabljaCalorieCounter-Setup.exe"  # fixed asset name the updater looks for in each release
-UPDATE_REGISTRY_KEY = r"Software\SabljaCalorieCounter"  # written by installer/setup.iss
+REPO_URL = "https://github.com/sabljarevic0314/Sablja-Fitness-App"
+GITHUB_API = "https://api.github.com/repos/sabljarevic0314/Sablja-Fitness-App/releases/latest"
+UPDATE_ASSET = "SabljaFitnessApp-Setup.exe"  # fixed asset name the updater looks for in each release
+UPDATE_REGISTRY_KEY = r"Software\SabljaFitnessApp"  # written by installer/setup.iss
 
 # Donation links (label, url). The first one is the heart button in the header; all are listed in
 # Settings -> Support. Entries with an empty url are hidden.
@@ -27,8 +29,14 @@ def _default_data_dir() -> Path:
     # Packaged build (`flet build windows`): the Flutter host starts Python with FLET_APP_STORAGE_DATA set
     # and the program folder is read-only, so keep user data in %LOCALAPPDATA%. Dev checkout: ./data.
     if os.environ.get("FLET_APP_STORAGE_DATA") or getattr(sys, "frozen", False):
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / APP_NAME
+        base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local"))
+        new, old = base / APP_NAME, base / LEGACY_APP_NAME
+        if not new.exists() and old.is_dir():
+            try:
+                old.rename(new)           # keep the user's data across the rename to Sablja Fitness App
+            except OSError:
+                return old                # e.g. old version still running: keep using the old folder
+        return new
     return PROJECT_ROOT / "data"
 
 

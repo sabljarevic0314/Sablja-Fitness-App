@@ -245,7 +245,7 @@ async def reminder_loop(ctx: AppContext) -> None:
         try:
             for r in rem.due(ctx.db.reminders(), datetime.now(), fired):
                 fired.add((r["id"], datetime.now().date().isoformat()))
-                rem.notify(r["title"], "Sablja Calorie Counter")
+                rem.notify(r["title"], "Sablja Fitness App")
                 ctx.toast(f"⏰ {r['title']}")
         except Exception:  # never let a reminder problem crash the app
             pass
@@ -253,7 +253,7 @@ async def reminder_loop(ctx: AppContext) -> None:
 
 
 async def main(page: ft.Page) -> None:
-    page.title = "Sablja Calorie Counter"
+    page.title = "Sablja Fitness App"
     page.window.icon = str(PROJECT_ROOT / "assets" / "icon.ico")  # regenerate with tools/make_icon.py
     page.window.min_width, page.window.min_height = 380, 600
     page.theme = ft.Theme(color_scheme_seed=ACCENT)

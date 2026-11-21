@@ -1,13 +1,13 @@
-; Inno Setup script for Sablja Calorie Counter.
+; Inno Setup script for Sablja Fitness App.
 ; Build the app first:  .venv\Scripts\flet build windows
-; Then compile:        ISCC.exe installer\setup.iss      -> dist\SabljaCalorieCounter-Setup.exe
+; Then compile:        ISCC.exe installer\setup.iss      -> dist\SabljaFitnessApp-Setup.exe
 ; Keep AppVersion in sync with calorie_app/config.py APP_VERSION and pyproject.toml.
-; The in-app updater downloads the release asset named exactly SabljaCalorieCounter-Setup.exe.
+; The in-app updater downloads the release asset named exactly SabljaFitnessApp-Setup.exe.
 
-#define AppName "Sablja Calorie Counter"
+#define AppName "Sablja Fitness App"
 #define AppVersion "1.0.0"
 #define AppPublisher "Sablja"
-#define AppExe "sablja-calorie-counter.exe"
+#define AppExe "sablja-fitness-app.exe"
 #define BuildDir "..\build\windows"
 
 [Setup]
@@ -25,7 +25,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=SabljaCalorieCounter-Setup
+OutputBaseFilename=SabljaFitnessApp-Setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
@@ -52,11 +52,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Registry]
 ; Lets the app know it was installed (enables "Download & install" updates).
-Root: HKA; Subkey: "Software\SabljaCalorieCounter"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\SabljaFitnessApp"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 ; "Start with Windows" (set from the app's Settings) is removed on uninstall.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Sablja Calorie Counter"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Sablja Fitness App"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
-; User data in %LOCALAPPDATA%\Sablja Calorie Counter is intentionally kept on uninstall.
+; User data in %LOCALAPPDATA%\Sablja Fitness App is intentionally kept on uninstall.

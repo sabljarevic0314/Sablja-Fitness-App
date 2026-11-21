@@ -1,5 +1,5 @@
 [project]
-name = "sablja-calorie-counter"
+name = "sablja-fitness-app"
 version = "1.0.0"
 description = "Free Windows calorie counter and fitness guide built on official food-composition databases"
 readme = "README.md"
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [tool.flet]
-product = "Sablja Calorie Counter"
+product = "Sablja Fitness App"
 company = "Sablja"
 copyright = "Copyright (C) 2026 Sablja"
 org = "com.sablja"
