@@ -322,7 +322,7 @@ def _build() -> list[Exercise]:
     ]))
     fly_props = (("rect", 100, 28, 40, 112),)
     add(ex("db_fly", "Dumbbell fly", "chest", DB, ["chest"], ["front_delts"], [
-        ("Seen from above: lie on a bench, dumbbells together over your chest, elbows slightly bent.",
+        ("Lie on a bench, dumbbells together over your chest, elbows slightly bent.",
          F(hip=(120, 112), floor=False, hand=(127, 72), props=fly_props + (("dumbbell",), ("dumbbell2",)))),
         ("Open your arms in a wide arc, keeping the same small elbow bend.",
          F(hip=(120, 112), floor=False, ua=58, fa=72, props=fly_props + (("dumbbell",), ("dumbbell2",)))),
@@ -564,7 +564,7 @@ def _build() -> list[Exercise]:
         ("Stop at eye level, then lower slowly.", up(ua=92, fa=96, props=(("dumbbell",), ("dumbbell2",)))),
     ], mechanic="Isolation", reps="3 × 12-15"))
     add(ex("reverse_fly", "Reverse pec deck / rear-delt fly", "shoulders", MC, ["rear_delts"], ["upper_back", "traps"], [
-        ("Seen from behind: sit facing the pad, arms straight in front at shoulder height.",
+        ("Sit facing the pad, arms straight in front at shoulder height.",
          F("back", ua=58, fa=40, props=(("rect", 104, 52, 32, 80),))),
         ("Open your arms out to the sides in a wide arc.", F("back", ua=78, fa=74, props=(("rect", 104, 52, 32, 80),))),
         ("Arms in line with your shoulders, squeeze, return slowly.",
@@ -891,7 +891,7 @@ def _build() -> list[Exercise]:
     ], mechanic="Isolation", reps="3 × 12-15"))
     abd = (("cable", (40, 182), "ankle2"),)
     add(ex("hip_abduction", "Hip abduction (cable / machine)", "glutes", CB, ["abductors", "glutes"], [], [
-        ("Seen from the front: stand side-on to a low pulley, strap on the outer ankle.",
+        ("Stand side-on to a low pulley, strap on the outer ankle.",
          F(th=0, sh=0, th2=-6, sh2=-6, ua=14, fa=14, props=abd)),
         ("Lift the leg out to the side.", F(th=0, sh=0, th2=18, sh2=18, ua=14, fa=14, props=abd)),
         ("Hold briefly at the top, lower slowly. (Seated machine: push the pads apart.)",
@@ -899,7 +899,7 @@ def _build() -> list[Exercise]:
     ], mechanic="Isolation", reps="3 × 15-20"))
     add_c = (("cable", (220, 182), "ankle"),)
     add(ex("hip_adduction", "Hip adduction (cable / machine)", "glutes", CB, ["adductors"], [], [
-        ("Seen from the front: strap on the inner ankle, leg out to the side.",
+        ("Strap on the inner ankle, leg out to the side.",
          F(th=30, sh=30, th2=0, sh2=0, ua=14, fa=14, props=add_c)),
         ("Pull the leg in towards and across the other.", F(th=10, sh=10, th2=0, sh2=0, ua=14, fa=14, props=add_c)),
         ("Cross slightly in front, then return slowly. (Seated machine: squeeze the pads together.)",
@@ -907,7 +907,7 @@ def _build() -> list[Exercise]:
     ], mechanic="Isolation", reps="3 × 15-20"))
     sumo = (("bar_front",),)
     add(ex("sumo_deadlift", "Sumo deadlift", "glutes", B, ["glutes", "quads", "adductors"], ["hamstrings", "lower_back", "traps"], [
-        ("Seen from the front: wide stance, toes out, grip inside the knees, hips low.",
+        ("Wide stance, toes out, grip inside the knees, hips low.",
          F(hip=(120, 132), th=62, sh=-8, hand=(130, 178), props=sumo)),
         ("Push the knees out and stand up, bar close to the body.", F(hip=(120, 112), th=36, sh=-2, hand=(130, 160), props=sumo)),
         ("Lock out the hips and knees at the top, then lower the same way.",
@@ -1080,76 +1080,470 @@ GROUP_MUSCLES: dict[str, tuple[str, ...]] = {
 
 
 # ---- programs ---------------------------------------------------------------------------------
+# Every program comes in three levels. A program is written once as day templates made of slots; the level
+# decides which slots are used (min_level), easier/harder swaps (beginner= / advanced=) and the sets x reps
+# from the slot's role. Names are generic (no trademarked program names).
+LEVELS = ("Beginner", "Intermediate", "Advanced")
+
+
+@dataclass(frozen=True)
+class LevelGuide:
+    who: str
+    volume: str
+    rest: str
+    effort: str
+    progress: str
+    deload: str
+
+
+LEVEL_GUIDE: dict[str, LevelGuide] = {
+    "Beginner": LevelGuide(
+        who="New to lifting, or back after a long break (less than about 6 months of steady training).",
+        volume="Fewer exercises (4-6 per session), 2-3 sets each, moderate reps (8-15).",
+        rest="1-2 minutes between sets.",
+        effort="Finish every set with 2-3 good reps left in the tank. Perfect form beats heavy weight.",
+        progress="Double progression: add reps until every set reaches the top of the range, then add the "
+                 "smallest weight step and start again at the bottom. At first you can add weight almost every "
+                 "week.",
+        deload="Not needed at first. If a lift stalls three sessions in a row, take 10 % off and build back up."),
+    "Intermediate": LevelGuide(
+        who="6 months to 2 years of steady training; beginner gains have slowed down.",
+        volume="5-7 exercises, 3-4 sets. Heavy main lifts (5-8 reps), lighter accessories (8-15 reps).",
+        rest="2-3 minutes on the main lifts, 1-2 minutes on accessories.",
+        effort="Main lifts 1-2 reps short of failure; the last set of an accessory can go close to failure.",
+        progress="Add weight to the main lifts every 1-2 weeks, accessories with double progression. "
+                 "Write every session down so you know what to beat.",
+        deload="Every 6-8 weeks, or when you feel beaten up: one week at the same weights with half the sets."),
+    "Advanced": LevelGuide(
+        who="2+ years of serious training; progress now takes planned blocks of weeks, not sessions.",
+        volume="6-8 exercises, 4-5 sets. Heavy main lifts (3-6 reps), plenty of accessory volume.",
+        rest="3-4 minutes on heavy main lifts, 1.5-2 minutes on accessories.",
+        effort="Main lifts at RPE 8-9 (1-2 reps left); take the last set of isolation work to failure.",
+        progress="Plan 4-week blocks: build weight or reps for three weeks, then deload. Aim to beat the "
+                 "previous block's numbers, not last week's.",
+        deload="Every 4-6 weeks: half the sets at about 70 % of your working weights."),
+}
+
+ROLE_SETS = {  # role -> sets x reps per level ("core" keeps the exercise's own reps, only the sets change)
+    "main": ("3 × 8-10", "4 × 5-8", "5 × 3-6"),
+    "comp": ("3 × 10-12", "3 × 8-10", "4 × 6-10"),
+    "acc": ("2 × 12-15", "3 × 10-15", "4 × 10-15"),
+    "core": (2, 3, 3),
+}
+
+
 @dataclass(frozen=True)
 class Day:
     name: str
     items: tuple[tuple[str, str], ...]   # (exercise key, sets x reps)
+    why: str = ""                        # what the day trains and why it sits where it does
+
+
+@dataclass(frozen=True)
+class Slot:
+    key: str
+    role: str = "acc"                    # main | comp | acc | core
+    min_level: int = 0                   # 0 = all levels, 1 = intermediate+, 2 = advanced only
+    beginner: str | None = None          # easier swap for beginners
+    advanced: str | None = None          # harder swap for advanced lifters
+    sets: tuple[str, str, str] | None = None   # explicit sets x reps per level
+
+
+@dataclass(frozen=True)
+class DayPlan:
+    name: str
+    why: str
+    slots: tuple[Slot, ...]
+
+
+def S(key: str, role: str = "acc", min_level: int = 0, beginner: str | None = None, advanced: str | None = None,
+      sets: tuple[str, str, str] | None = None) -> Slot:
+    return Slot(key, role, min_level, beginner, advanced, sets)
 
 
 @dataclass(frozen=True)
 class Program:
     key: str
     name: str
-    description: str
-    level: str
-    days: tuple[Day, ...]
-    schedule: tuple[int | None, ...]     # Mon..Sun -> index into days, None = rest
+    tagline: str
+    best_for: str                        # recommended level
+    equipment: str
+    who: str
+    why: str
+    benefits: tuple[str, ...]
+    plans: tuple[DayPlan, ...]
+    schedule: tuple[int | None, ...] | dict[str, tuple[int | None, ...]]   # Mon..Sun -> day index / None
+    main_sets: tuple[str, str, str] | None = None   # overrides ROLE_SETS["main"] (strength programs)
+    notes: tuple[str, str, str] = ("", "", "")      # program-specific advice per level
+
+    def schedule_for(self, level: str) -> tuple[int | None, ...]:
+        if isinstance(self.schedule, dict):
+            return self.schedule.get(level) or self.schedule["Intermediate"]
+        return self.schedule
+
+    def days_per_week(self, level: str) -> int:
+        return sum(i is not None for i in self.schedule_for(level))
+
+    @property
+    def days_label(self) -> str:
+        counts = sorted({self.days_per_week(lv) for lv in LEVELS})
+        return f"{counts[0]} days" if len(counts) == 1 else f"{counts[0]}-{counts[-1]} days"
+
+    @property
+    def title(self) -> str:
+        return f"{self.name} ({self.days_label})"
+
+    def plan(self, level: str) -> tuple[tuple[Day, ...], tuple[int | None, ...]]:
+        lv = LEVELS.index(level) if level in LEVELS else 0
+        days = tuple(Day(dp.name, tuple(self._item(s, lv) for s in dp.slots if s.min_level <= lv), dp.why)
+                     for dp in self.plans)
+        return days, self.schedule_for(LEVELS[lv])
+
+    def _item(self, s: Slot, lv: int) -> tuple[str, str]:
+        key = (s.beginner if lv == 0 and s.beginner else s.advanced if lv == 2 and s.advanced else s.key)
+        if s.sets:
+            return key, s.sets[lv]
+        if s.role == "core":
+            reps = BY_KEY[key].reps
+            rest = reps.split("×", 1)[1].strip() if "×" in reps else reps
+            return key, f"{ROLE_SETS['core'][lv]} × {rest}"
+        table = self.main_sets if s.role == "main" and self.main_sets else ROLE_SETS[s.role]
+        return key, table[lv]
 
 
-def _day(name: str, *items) -> Day:
-    return Day(name, tuple((k, r or BY_KEY[k].reps) for k, r in ((i, None) if isinstance(i, str) else i for i in items)))
-
+ALT = (0, None, 1, None, 0, None, None)        # Mon / Wed / Fri, alternating A-B
+ABC = (0, None, 1, None, 2, None, None)
 
 PROGRAMS: list[Program] = [
-    Program("full_body", "Full body (3 days)", "Every major muscle three times a week. The best start for "
-            "beginners and anyone short on time.", "Beginner", (
-        _day("Full body A", ("back_squat", "3 × 5-8"), ("bench_press", "3 × 6-10"), ("barbell_row", "3 × 8-10"),
-             ("overhead_press", "2 × 8-10"), "db_curl", "plank"),
-        _day("Full body B", ("deadlift", "3 × 5"), "incline_db_press", "lat_pulldown", "lunge", "lateral_raise",
-             "triceps_pushdown"),
-    ), (0, None, 1, None, 0, None, None)),
-    Program("machines", "Beginner machines (3 days)", "Simple, safe machine-based full-body routine for your first "
-            "months in the gym.", "Beginner", (
-        _day("Machines A", "leg_press", "machine_chest_press", "lat_pulldown", "machine_shoulder_press",
-             "leg_extension", "cable_crunch"),
-        _day("Machines B", "hack_squat", "machine_row", "pec_deck", "seated_leg_curl", "triceps_pushdown",
-             "cable_curl"),
-    ), (0, None, 1, None, 0, None, None)),
-    Program("home", "Home - dumbbells & bodyweight (3 days)", "No gym needed: a pair of dumbbells and a bench or "
-            "chair.", "Beginner", (
-        _day("Home A", "goblet_squat", "push_up", "db_row", "db_shoulder_press", "glute_bridge", "dead_bug"),
-        _day("Home B", "bulgarian_split_squat", "db_bench_press", "single_leg_rdl", "lateral_raise", "hammer_curl",
-             "bench_dip", "mountain_climber"),
-    ), (0, None, 1, None, 0, None, None)),
-    Program("upper_lower", "Upper / lower (4 days)", "Upper body and lower body on alternating days - each "
-            "muscle twice a week with more volume.", "Intermediate", (
-        _day("Upper A", ("bench_press", "4 × 6-8"), ("barbell_row", "4 × 6-10"), "overhead_press", "lat_pulldown",
-             "db_curl", "triceps_pushdown"),
-        _day("Lower A", ("back_squat", "4 × 5-8"), "romanian_deadlift", "leg_press", "seated_leg_curl",
-             "standing_calf_raise", "hanging_leg_raise"),
-        _day("Upper B", "incline_db_press", "pull_up", "db_shoulder_press", "seated_cable_row", "lateral_raise",
-             "incline_db_curl", "overhead_db_extension"),
-        _day("Lower B", ("deadlift", "3 × 5"), "bulgarian_split_squat", "hip_thrust", "leg_extension", "lying_leg_curl",
-             "seated_calf_raise", "cable_crunch"),
-    ), (0, 1, None, 2, 3, None, None)),
-    Program("ppl", "Push / pull / legs (6 days)", "Popular split for experienced lifters: pushing muscles, "
-            "pulling muscles and legs, each twice a week.", "Advanced", (
-        _day("Push", ("bench_press", "4 × 6-8"), "overhead_press", "incline_db_press", "lateral_raise",
-             "triceps_pushdown", "overhead_db_extension"),
-        _day("Pull", ("deadlift", "3 × 5"), "pull_up", "barbell_row", "face_pull", "barbell_curl", "hammer_curl"),
-        _day("Legs", ("back_squat", "4 × 6-8"), "romanian_deadlift", "leg_press", "lying_leg_curl", "leg_extension",
-             "standing_calf_raise"),
-    ), (0, 1, 2, 0, 1, 2, None)),
-    Program("bro_split", "Body-part split (5 days)", "Classic bodybuilding split - one or two muscle groups per "
-            "day, lots of volume for each.", "Intermediate", (
-        _day("Chest", "bench_press", "incline_db_press", "decline_bench_press", "cable_crossover", "chest_dip"),
-        _day("Back", "deadlift", "pull_up", "barbell_row", "seated_cable_row", "straight_arm_pulldown", "barbell_shrug"),
-        _day("Shoulders", "overhead_press", "arnold_press", "lateral_raise", "reverse_fly", "face_pull", "upright_row"),
-        _day("Arms", "barbell_curl", "close_grip_bench", "incline_db_curl", "skull_crusher", "hammer_curl",
-             "rope_pushdown", "wrist_curl"),
-        _day("Legs", "back_squat", "leg_press", "romanian_deadlift", "leg_extension", "lying_leg_curl",
-             "standing_calf_raise", "hanging_leg_raise"),
-    ), (0, 1, 2, 3, 4, None, None)),
+    Program(
+        "full_body_2", "Full body - minimal", "Two sessions a week that still train everything.", "Beginner",
+        "Gym", who="Busy people, beginners who want an easy start, or anyone combining lifting with a sport.",
+        why="Two full-body sessions with 3 days between them is the minimum that reliably builds strength: each "
+            "muscle gets trained twice a week, which research shows beats once a week for growth, and the long "
+            "breaks mean you are always fresh.",
+        benefits=("Only about 2 hours a week", "Lots of recovery - easy to combine with running, football, etc.",
+                  "Hard to burn out on; perfect for building the habit"),
+        plans=(
+            DayPlan("Full body A", "Squat and bench press lead the session while you're fresh, a row balances "
+                    "the pressing, then quick accessories.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("bench_press", "main", beginner="db_bench_press"),
+                S("seated_cable_row", "comp", advanced="barbell_row"), S("romanian_deadlift", "comp", 1),
+                S("lateral_raise"), S("db_curl", "acc", 1), S("triceps_pushdown", "acc", 2), S("plank", "core"))),
+            DayPlan("Full body B", "The hinge (deadlift) and overhead press get top billing here, plus a "
+                    "vertical pull - together with day A that covers every movement pattern.", (
+                S("deadlift", "main", beginner="romanian_deadlift"), S("overhead_press", "comp", beginner="db_shoulder_press"),
+                S("lat_pulldown", "comp", advanced="pull_up"), S("leg_press", "comp"), S("incline_db_press", "comp", 1),
+                S("face_pull", "acc", 1), S("hammer_curl", "acc", 2), S("dead_bug", "core"))),
+        ),
+        schedule=(0, None, None, 1, None, None, None),
+        notes=("Keep it simple: the same two workouts for months, adding weight slowly.",
+               "Push the main lifts hard - with only two sessions, intensity matters most.",
+               "Two days a week is maintenance-plus for you; good for busy periods or a sport's season.")),
+    Program(
+        "full_body", "Full body", "Every major muscle three times a week - the classic way to start.", "Beginner",
+        "Gym", who="Beginners and returning lifters; also intermediates who like short, frequent sessions.",
+        why="Training each muscle every 48 hours matches how fast a beginner recovers, so you practise the "
+            "big lifts three times a week and get stronger fast. Rest days between sessions let muscles repair.",
+        benefits=("Fastest way to learn the big lifts", "Missing a day hardly matters - everything gets trained "
+                  "again in two days", "Great for fat loss: big lifts burn the most energy",
+                  "45-60 minute sessions"),
+        plans=(
+            DayPlan("Full body A", "Squat, bench and row: the three biggest patterns (legs, push, pull) in one go.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("bench_press", "main"),
+                S("barbell_row", "comp", beginner="seated_cable_row"), S("overhead_press", "comp", 1),
+                S("db_curl"), S("triceps_pushdown", "acc", 2), S("plank", "core"))),
+            DayPlan("Full body B", "Hinge and vertical pull day: deadlift for the whole back side of the body, "
+                    "pulldowns for the lats, lunges for single-leg strength and balance.", (
+                S("deadlift", "main", beginner="romanian_deadlift"), S("incline_db_press", "comp"),
+                S("lat_pulldown", "comp", advanced="pull_up"), S("lunge", "comp", 1), S("lateral_raise"),
+                S("triceps_pushdown", "acc", 1), S("face_pull", "acc", 2), S("dead_bug", "core"))),
+            DayPlan("Full body C", "Variation day (intermediate+): different angles on the same muscles so "
+                    "nothing stalls - front squat, dumbbell press, chin-ups, hip thrusts.", (
+                S("front_squat", "main", beginner="goblet_squat"), S("db_bench_press", "comp"),
+                S("chin_up", "comp", beginner="lat_pulldown"), S("hip_thrust", "comp"), S("arnold_press", "acc", 1),
+                S("rope_pushdown", "acc", 1), S("incline_db_curl", "acc", 2),
+                S("hanging_leg_raise", "core", beginner="lying_leg_raise"))),
+        ),
+        schedule={"Beginner": ALT, "Intermediate": ABC, "Advanced": ABC},
+        notes=("Alternate A and B: week 1 is A-B-A, week 2 is B-A-B. Day C is for later levels.",
+               "Rotate A, B, C so every session is a little different.",
+               "Make A your heavy day (3-5 reps), B medium, C light and fast (8-12 reps).")),
+    Program(
+        "machines", "Beginner machines", "Safe, simple machine workouts for your first months in the gym.",
+        "Beginner", "Gym machines",
+        who="Complete beginners who feel unsure with free weights, people coming back from injury, older lifters.",
+        why="Machines guide the movement, so you can push hard safely without a spotter while your muscles, "
+            "tendons and coordination catch up. It's a great base before (or alongside) learning barbell lifts.",
+        benefits=("Very low injury risk", "Easy to learn - seat settings are printed on most machines",
+                  "Quick weight changes with the pin", "Joint-friendly volume for experienced lifters too"),
+        plans=(
+            DayPlan("Machines A", "Leg press, chest press and pulldown: the machine versions of squat, bench "
+                    "and pull-up.", (
+                S("leg_press", "main"), S("machine_chest_press", "main"), S("lat_pulldown", "comp"),
+                S("machine_shoulder_press", "comp"), S("leg_extension"), S("seated_leg_curl", "acc", 1),
+                S("cable_curl", "acc", 2), S("cable_crunch", "core"))),
+            DayPlan("Machines B", "Hack squat and seated row lead; fly and leg curl isolate chest and hamstrings.", (
+                S("hack_squat", "main", beginner="leg_press"), S("machine_row", "main"), S("pec_deck", "comp"),
+                S("seated_leg_curl"), S("hip_abduction", "acc", 1), S("triceps_pushdown"),
+                S("face_pull", "acc", 2), S("plank", "core"))),
+        ),
+        schedule=ALT,
+        notes=("Ask staff to show you the seat settings once and write them down.",
+               "Add a free-weight lift (goblet squat, dumbbell press) to each day as you get confident.",
+               "Use machines for high-volume, joint-friendly work; go to failure safely on the last set.")),
+    Program(
+        "home", "Home - dumbbells & bodyweight", "No gym: a pair of adjustable dumbbells and a bench or "
+        "sturdy chair.", "Beginner", "Dumbbells + bench",
+        who="Anyone training at home or travelling.",
+        why="Dumbbells train each side on its own, so weak sides catch up, and unilateral leg work (split "
+            "squats, single-leg deadlifts) makes light weights hard enough to keep growing.",
+        benefits=("No commute, no membership", "Fixes left/right imbalances", "Builds balance and core "
+                  "stability", "Needs only about 2 m² of floor"),
+        plans=(
+            DayPlan("Home A", "Squat, push, row and press with dumbbells - full body in about 40 minutes.", (
+                S("goblet_squat", "main"), S("push_up", "main", advanced="diamond_push_up"), S("db_row", "comp"),
+                S("db_shoulder_press", "comp"), S("glute_bridge", advanced="hip_thrust"), S("db_curl", "acc", 1),
+                S("db_kickback", "acc", 2), S("dead_bug", "core"))),
+            DayPlan("Home B", "Single-leg day: split squats and single-leg deadlifts make light dumbbells heavy.", (
+                S("bulgarian_split_squat", "main", beginner="lunge"), S("db_bench_press", "main"),
+                S("single_leg_rdl", "comp"), S("lateral_raise"), S("hammer_curl"), S("bench_dip", "acc", 1),
+                S("reverse_fly", "acc", 2), S("mountain_climber", "core"))),
+        ),
+        schedule=ALT,
+        notes=("A chair against a wall works as a bench for split squats and dips.",
+               "When you hit 15+ reps easily, slow the lowering to 3 seconds instead of buying heavier dumbbells.",
+               "Use 1.5 reps and pauses at the hardest point to keep light weights challenging.")),
+    Program(
+        "calisthenics", "Bodyweight / calisthenics", "Your body is the gym - just a pull-up bar.", "Beginner",
+        "Pull-up bar",
+        who="People who like training outdoors or at home and want strength they can show off (pull-ups, "
+            "dips, pistol-style legs).",
+        why="Pushing and pulling your own body weight builds relative strength - strength for your size - and "
+            "strong shoulders and core. Harder variations replace heavier weights.",
+        benefits=("Free and can be done anywhere", "Great strength-to-weight ratio", "Strong core and grip",
+                  "Easy on the joints when progressed slowly"),
+        plans=(
+            DayPlan("Bodyweight A", "Push-ups and pull-ups paired, then legs and core.", (
+                S("push_up", "main", advanced="diamond_push_up"), S("pull_up", "main", beginner="inverted_row"),
+                S("bodyweight_squat", "main", advanced="jump_squat"), S("glute_bridge", "comp"),
+                S("bench_dip", "comp", 1, advanced="triceps_dip"), S("dead_hang", "core", 1), S("plank", "core"))),
+            DayPlan("Bodyweight B", "Chin-ups, close push-ups and single-leg work; harder core.", (
+                S("chin_up", "main", beginner="inverted_row"), S("diamond_push_up", "comp", beginner="push_up"),
+                S("bulgarian_split_squat", "main", beginner="lunge"), S("single_leg_rdl", "comp", 1),
+                S("nordic_curl", "comp", 2), S("wall_sit", "core"), S("superman", "core"),
+                S("hanging_leg_raise", "core", 1))),
+        ),
+        schedule=ALT,
+        notes=("Can't do a pull-up yet? Inverted rows now, slow 5-second negatives later.",
+               "Add a backpack with books once you can do 15 clean reps.",
+               "Use weighted vests or dipping belts, and slow tempos, to keep progressing.")),
+    Program(
+        "strength_5x5", "Strength 5×5", "Few lifts, heavy weights, steady weight increases.", "Beginner",
+        "Barbell + rack",
+        who="Anyone whose main goal is getting stronger on the big barbell lifts.",
+        why="Sets of 5 are heavy enough to build maximal strength yet light enough to practise good technique. "
+            "Squatting every session gives the biggest strength-building lift the most practice.",
+        benefits=("Very simple to follow", "Fast strength gains", "Builds a solid base for any other program",
+                  "Short sessions: 3 main lifts"),
+        plans=(
+            DayPlan("Strength A", "Squat, bench press, barbell row: legs, horizontal push and horizontal pull.", (
+                S("back_squat", "main"), S("bench_press", "main"), S("barbell_row", "main"),
+                S("chin_up", "acc", 1, sets=("", "3 × 6-10", "3 × 6-10")),
+                S("triceps_dip", "acc", 2, sets=("", "", "3 × 8-12")), S("plank", "core"))),
+            DayPlan("Strength B", "Squat again, overhead press and deadlifts. The deadlift is so taxing that "
+                    "one hard set (a few heavy triples when advanced) is enough.", (
+                S("back_squat", "main"), S("overhead_press", "main"),
+                S("deadlift", "main", sets=("1 × 5", "1 × 5", "3 × 3")),
+                S("pull_up", "acc", 1, beginner="lat_pulldown", sets=("", "3 × 6-10", "3 × 6-10")),
+                S("hanging_leg_raise", "core", 2))),
+        ),
+        schedule=ALT, main_sets=("3 × 5", "5 × 5", "5 × 3-5"),
+        notes=("Start light (an empty bar is fine) and add 2.5 kg every session (deadlift 5 kg).",
+               "Add weight weekly instead of every session; use one heavy and one lighter (80 %) day.",
+               "Heavy (3-5 reps) Monday, light (80 %) Wednesday, medium Friday - and run 4-week blocks.")),
+    Program(
+        "upper_lower", "Upper / lower", "Upper body one day, lower body the next - each twice a week.",
+        "Intermediate", "Gym",
+        who="Lifters past the beginner stage who can train 4 days a week.",
+        why="Splitting the body in half allows more sets per muscle than full-body workouts while still hitting "
+            "everything twice a week - the sweet spot for growth. Upper and lower days rest each other.",
+        benefits=("More volume per muscle than full body", "Twice-a-week frequency for growth",
+                  "Sessions stay under about 70 minutes", "Flexible: Mon/Tue/Thu/Fri or any 4 days"),
+        plans=(
+            DayPlan("Upper A", "Heavy horizontal push and pull (bench, row), then shoulders and arms.", (
+                S("bench_press", "main"), S("barbell_row", "main", beginner="seated_cable_row"),
+                S("overhead_press", "comp", beginner="db_shoulder_press"), S("lat_pulldown", "comp"),
+                S("db_curl"), S("triceps_pushdown"), S("face_pull", "acc", 2))),
+            DayPlan("Lower A", "Squat-focused: quads first, then hamstrings, calves and abs.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("romanian_deadlift", "comp"),
+                S("leg_press", "comp"), S("seated_leg_curl"), S("standing_calf_raise"),
+                S("hanging_leg_raise", "core", beginner="lying_leg_raise"))),
+            DayPlan("Upper B", "Vertical push and pull (press and pull-ups) plus angles you skipped on day A.", (
+                S("incline_db_press", "main"), S("pull_up", "main", beginner="lat_pulldown"),
+                S("db_shoulder_press", "comp"), S("seated_cable_row", "comp"), S("lateral_raise"),
+                S("incline_db_curl", "acc", 1), S("overhead_db_extension", "acc", 1))),
+            DayPlan("Lower B", "Hinge-focused: deadlift and hip thrust for the back of the body, split squats "
+                    "for each leg.", (
+                S("deadlift", "main", beginner="romanian_deadlift", sets=("3 × 8", "3 × 5", "4 × 3-5")),
+                S("bulgarian_split_squat", "comp", beginner="lunge"), S("hip_thrust", "comp"),
+                S("leg_extension"), S("lying_leg_curl", "acc", 1), S("seated_calf_raise", "acc", 1),
+                S("cable_crunch", "core"))),
+        ),
+        schedule=(0, 1, None, 2, 3, None, None),
+        notes=("Use the lighter beginner swaps; 4 short sessions are easier to recover from than they look.",
+               "Day A heavy, day B moderate - you train each pattern with two different rep ranges.",
+               "Add a fifth day (upper or weak-point) only if recovery allows.")),
+    Program(
+        "power_size", "Power & size", "Two heavy strength days and two bodybuilding days each week.",
+        "Intermediate", "Gym",
+        who="Intermediate and advanced lifters who want to get both stronger and bigger.",
+        why="Heavy low-rep days build maximal strength; moderate-rep 'size' days add the volume that drives "
+            "muscle growth. Strength lets you use heavier weights for volume, volume builds muscle that lifts "
+            "more - each half feeds the other.",
+        benefits=("Strength and muscle in one plan", "Varied: no two days feel the same",
+                  "Each muscle trained twice a week"),
+        plans=(
+            DayPlan("Upper power", "Heavy pressing and rowing in low reps.", (
+                S("bench_press", "main"), S("barbell_row", "main"), S("overhead_press", "comp"),
+                S("pull_up", "comp", beginner="lat_pulldown"), S("barbell_curl"), S("skull_crusher"))),
+            DayPlan("Lower power", "Heavy squats and deadlifts - the strength foundation.", (
+                S("back_squat", "main"), S("deadlift", "main", sets=("3 × 5", "3 × 3-5", "4 × 2-4")),
+                S("leg_press", "comp"), S("lying_leg_curl"), S("standing_calf_raise"))),
+            DayPlan("Upper size", "Moderate weights, higher reps, short rest - the 'pump' day for chest, back, "
+                    "shoulders and arms.", (
+                S("incline_db_press", "comp"), S("seated_cable_row", "comp"), S("db_shoulder_press", "comp"),
+                S("lateral_raise"), S("cable_crossover"), S("incline_db_curl"), S("rope_pushdown"),
+                S("reverse_fly", "acc", 2))),
+            DayPlan("Lower size", "Front squats, split squats and machines for leg volume without the heavy "
+                    "spinal load.", (
+                S("front_squat", "comp", beginner="goblet_squat"), S("romanian_deadlift", "comp"),
+                S("bulgarian_split_squat", "comp", beginner="lunge"), S("leg_extension"), S("seated_leg_curl"),
+                S("seated_calf_raise"), S("cable_crunch", "core"))),
+        ),
+        schedule=(0, 1, None, 2, 3, None, None),
+        main_sets=("3 × 5", "4 × 3-5", "5 × 3-5"),
+        notes=("Best after a few months of a beginner plan; keep the power days at RPE 7.",
+               "Power days: add weight every 1-2 weeks. Size days: double progression.",
+               "Run 4-week blocks; on size days use drop sets on the last set of isolation exercises.")),
+    Program(
+        "ppl", "Push / pull / legs", "Pushing muscles, pulling muscles, legs - three to six days.",
+        "Intermediate", "Gym",
+        who="Lifters who enjoy training often; beginners can run it once a week (3 days).",
+        why="Muscles that work together are trained together: chest, shoulders and triceps all push; back and "
+            "biceps all pull. Each day tires one group fully while the others rest, so you can train many days "
+            "in a row.",
+        benefits=("Lots of focused volume per muscle", "Clear logic, easy to remember",
+                  "Scales from 3 to 6 days a week", "Overlapping muscles never get trained two days in a row"),
+        plans=(
+            DayPlan("Push", "Chest, shoulders and triceps. Heaviest press first, isolation last.", (
+                S("bench_press", "main"), S("overhead_press", "comp", beginner="db_shoulder_press"),
+                S("incline_db_press", "comp"), S("lateral_raise"), S("triceps_pushdown"),
+                S("overhead_db_extension", "acc", 1), S("cable_crossover", "acc", 2))),
+            DayPlan("Pull", "Back and biceps, plus rear shoulders - balances all the pressing.", (
+                S("deadlift", "main", 1, sets=("", "3 × 5", "3 × 3-5")),
+                S("pull_up", "comp", beginner="lat_pulldown"), S("barbell_row", "comp", beginner="seated_cable_row"),
+                S("face_pull"), S("barbell_curl"), S("hammer_curl", "acc", 1), S("barbell_shrug", "acc", 2))),
+            DayPlan("Legs", "Quads, hamstrings, glutes and calves - the biggest muscles get a day of their own.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("romanian_deadlift", "comp"),
+                S("leg_press", "comp"), S("lying_leg_curl"), S("leg_extension", "acc", 1),
+                S("standing_calf_raise"), S("hanging_leg_raise", "core", 2))),
+        ),
+        schedule={"Beginner": (0, None, 1, None, 2, None, None), "Intermediate": (0, 1, 2, 0, 1, 2, None),
+                  "Advanced": (0, 1, 2, 0, 1, 2, None)},
+        notes=("Once through per week (Mon/Wed/Fri) - plenty for a beginner.",
+               "Twice through per week. If six days is too much, run Push-Pull-Legs-rest on repeat.",
+               "Make the second round lighter (8-12 reps) for an undulating heavy/light week.")),
+    Program(
+        "antagonist", "Chest-back / shoulders-arms / legs", "Opposing muscles paired in one session.",
+        "Advanced", "Gym",
+        who="Experienced lifters who want high volume and efficient sessions.",
+        why="Pairing opposite muscles (chest with back, biceps with triceps) lets one side rest while the other "
+            "works, so you can superset them and do more work in less time; many lifters are also slightly "
+            "stronger on a press right after a pull.",
+        benefits=("Very time-efficient with supersets", "Balanced front and back - good for posture",
+                  "Huge pump on arm day"),
+        plans=(
+            DayPlan("Chest & back", "Superset each press with a pull: bench + pull-up, incline + row.", (
+                S("bench_press", "main"), S("pull_up", "main", beginner="lat_pulldown"), S("incline_db_press", "comp"),
+                S("barbell_row", "comp", beginner="seated_cable_row"), S("db_fly"),
+                S("straight_arm_pulldown", "acc", 1), S("db_pullover", "acc", 2))),
+            DayPlan("Shoulders & arms", "Overhead press, then biceps/triceps supersets.", (
+                S("overhead_press", "main", beginner="db_shoulder_press"), S("lateral_raise"), S("reverse_fly"),
+                S("close_grip_bench", "comp"), S("barbell_curl"), S("hammer_curl", "acc", 1),
+                S("skull_crusher", "acc", 1), S("wrist_curl", "acc", 2))),
+            DayPlan("Legs", "Squat, hinge, then isolation and abs.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("romanian_deadlift", "comp"),
+                S("leg_press", "comp"), S("leg_extension"), S("lying_leg_curl"), S("standing_calf_raise"),
+                S("ab_wheel", "core", beginner="plank"))),
+        ),
+        schedule={"Beginner": (0, None, 1, None, 2, None, None), "Intermediate": (0, 1, 2, None, 0, 1, None),
+                  "Advanced": (0, 1, 2, 0, 1, 2, None)},
+        notes=("Do the exercises one after another (no supersets) until form is solid.",
+               "Superset the pairs with 60-90 s rest after each pair.",
+               "Six days: first round heavy, second round higher reps with supersets.")),
+    Program(
+        "bro_split", "Body-part split", "One or two muscle groups per day, maximum volume for each.",
+        "Intermediate", "Gym",
+        who="Bodybuilding-minded lifters who like to focus on one area per session.",
+        why="Training a muscle with lots of exercises from many angles once a week gives it a big growth "
+            "stimulus, then a full week to recover. It works best when you can train 5 days consistently.",
+        benefits=("Many exercise angles per muscle", "Each muscle fully rested for the next session",
+                  "Lets you bring up a weak body part"),
+        plans=(
+            DayPlan("Chest", "Flat, incline and decline presses, then flys for the stretch.", (
+                S("bench_press", "main"), S("incline_db_press", "comp"), S("decline_bench_press", "comp", 1),
+                S("cable_crossover"), S("pec_deck", "acc", 2), S("chest_dip", "comp", 1, beginner="push_up"))),
+            DayPlan("Back", "Width (pull-ups) and thickness (rows), plus traps.", (
+                S("deadlift", "main", beginner="romanian_deadlift"), S("pull_up", "comp", beginner="lat_pulldown"),
+                S("barbell_row", "comp"), S("seated_cable_row", "comp"), S("straight_arm_pulldown", "acc", 1),
+                S("barbell_shrug", "acc", 1))),
+            DayPlan("Shoulders", "Press for mass, raises for width, rear delts for balance.", (
+                S("overhead_press", "main", beginner="db_shoulder_press"), S("arnold_press", "comp", 1),
+                S("lateral_raise"), S("reverse_fly"), S("face_pull"), S("upright_row", "acc", 2))),
+            DayPlan("Arms", "Biceps and triceps alternated, then forearms.", (
+                S("barbell_curl", "comp"), S("close_grip_bench", "comp"), S("incline_db_curl"), S("skull_crusher"),
+                S("hammer_curl", "acc", 1), S("rope_pushdown"), S("wrist_curl", "acc", 2))),
+            DayPlan("Legs", "Quads, hamstrings, calves and abs.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("leg_press", "comp"), S("romanian_deadlift", "comp"),
+                S("leg_extension"), S("lying_leg_curl"), S("standing_calf_raise"),
+                S("hanging_leg_raise", "core", beginner="lying_leg_raise"))),
+        ),
+        schedule=(0, 1, 2, 3, 4, None, None),
+        notes=("Not ideal for beginners - you'd learn the big lifts slowly. If you choose it, keep the volume low.",
+               "Put your weakest body part on Monday when you're freshest.",
+               "Rotate exercises every 4-6 weeks and use intensity techniques (drop sets, rest-pause).")),
+    Program(
+        "glutes_legs", "Glutes & legs focus", "Extra lower-body work, upper body kept strong.", "Beginner",
+        "Gym",
+        who="Anyone who wants stronger, bigger glutes and legs - very popular with women, also great for "
+            "runners and team-sport athletes.",
+        why="Glutes respond best to heavy hip extension (thrusts, deadlifts) plus lots of moderate-rep work. "
+            "Three lower days attack them from different angles (hip thrust, squat, hinge) while one upper day "
+            "keeps posture and the upper body strong.",
+        benefits=("Shapes and strengthens glutes and legs", "Better posture and fewer knee and back niggles",
+                  "Faster sprinting and jumping"),
+        plans=(
+            DayPlan("Glutes & hamstrings", "Hip thrust heavy first, then the hinge, then glute isolation.", (
+                S("hip_thrust", "main", beginner="glute_bridge"), S("romanian_deadlift", "comp"),
+                S("bulgarian_split_squat", "comp", beginner="lunge"), S("cable_kickback"), S("hip_abduction"),
+                S("lying_leg_curl", "acc", 1))),
+            DayPlan("Upper body", "One full upper session keeps the back, chest and shoulders strong.", (
+                S("lat_pulldown", "comp", advanced="pull_up"), S("db_bench_press", "comp"),
+                S("seated_cable_row", "comp"), S("db_shoulder_press", "comp"), S("lateral_raise", "acc", 1),
+                S("face_pull", "acc", 1))),
+            DayPlan("Quads & glutes", "Squat pattern day: squats, leg press and step-ups.", (
+                S("back_squat", "main", beginner="goblet_squat"), S("leg_press", "comp"), S("step_up", "comp"),
+                S("leg_extension"), S("standing_calf_raise", "acc", 1), S("dead_bug", "core"))),
+            DayPlan("Glute pump", "Lighter, higher-rep glute work and a different hinge.", (
+                S("sumo_deadlift", "main", beginner="glute_bridge"), S("hip_thrust", "comp"),
+                S("single_leg_rdl", "comp"), S("cable_kickback"), S("hip_abduction"),
+                S("hanging_leg_raise", "core", beginner="lying_leg_raise"))),
+        ),
+        schedule={"Beginner": (0, None, 1, None, 2, None, None), "Intermediate": (0, 1, None, 2, None, 3, None),
+                  "Advanced": (0, 1, None, 2, None, 3, None)},
+        notes=("Three days: glutes, upper, legs. Squeeze 1 s at the top of every thrust and bridge.",
+               "Four days. Push hip thrusts heavy - they are the main lift of this program.",
+               "Add pauses and 1.5 reps to thrusts; consider a second upper day if posture or upper strength lag.")),
 ]
 PROGRAM_BY_KEY = {p.key: p for p in PROGRAMS}
 

@@ -202,6 +202,7 @@ DEFAULT_SETTINGS: dict[str, str] = {
     "theme": "light",
     "exercise_in_budget": "0",      # default for new workouts: add their net kcal to the day's target
     "lifting_program": "full_body", # weight-lifting guide: selected plan
+    "lifting_level": "Beginner",    # Beginner | Intermediate | Advanced (weight-lifting plan level)
     # v2
     "onboarded": "0",
     "units": "metric",              # 'metric' | 'imperial' (lb, ft/in, oz)

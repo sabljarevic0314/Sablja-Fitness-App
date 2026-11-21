@@ -1,45 +1,46 @@
-"""Render the exercise figures with a real 3D human (Blender + MPFB) - body layer only.
+"""Render the exercise pictures: a posed 3D human + 3D equipment, toon-shaded with Freestyle outlines.
 
-    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python tools/blender/render_exercises.py -- [filter] [--k 4]
+    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python tools/blender/render_exercises.py -- [filters] [--k 4]
 
-For every exercise step the 2D pose (calorie_app.lifting / figure.resolve) gives the joint positions; each
-bone of the MPFB skeleton is aimed along the matching 2D segment, so the poses (and their IK targets: hands
-on the bar, feet on the floor) are reused unchanged. The camera maps 3D metres onto the 240 x 238 pose
-canvas, so the app composites its own 2D equipment (bench, bar, cables) around the rendered body.
+then  .venv/Scripts/python tools/blender/shrink.py  (2x canvas palette PNGs, what the app ships).
 
-Writes assets/exercises3d/<key>_<step>.png (transparent RGBA, K x canvas) and <key>_<step>.json (the
-projected 3D joint positions in pose coordinates, for attaching hand-held props). Muscles are coloured on
-the mesh (muscles3d.MUSCLES: ellipsoids in rest-pose space), orange = primary, peach = secondary.
+Poses + equipment per exercise step live in exercises3d.py (see rig3d.py for the coordinate frame). Each
+exercise is framed once for all its steps (same camera, same scale), so the movement reads from step to step.
+Writes assets/exercises3d/<key>_<step>.png (RGBA, the app puts it on white) and prints posing warnings
+(unreachable targets, hands off the grip) - those must be fixed in the specs, not ignored.
 """
 from __future__ import annotations
 
-import json
 import math
 import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(HERE))
 
-from bl_ext.blender_org.mpfb.services.humanservice import HumanService  # noqa: E402
+import rig3d  # noqa: E402
+import equipment3d as E  # noqa: E402
+import muscles3d  # noqa: E402
+from rig3d import bl, ex  # noqa: E402
 
 from calorie_app import figure, lifting  # noqa: E402
-import muscles3d  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 K = int(ARGS[ARGS.index("--k") + 1]) if "--k" in ARGS else 4
+EXACT = "--exact" in ARGS
 FILTER = [a for a in ARGS if not a.startswith("--") and not a.isdigit()]
-OUT = ROOT / "assets" / "exercises3d"
+OUT = Path(ARGS[ARGS.index("--out") + 1]) if "--out" in ARGS else ROOT / "assets" / "exercises3d"
 OUT.mkdir(parents=True, exist_ok=True)
 
-S = 105.0                     # pose-canvas units per metre
+import exercises3d  # noqa: E402  (after the path setup)
 
 
-# ---- scene -------------------------------------------------------------------------------------------
+# ---- materials ---------------------------------------------------------------------------------------
 def srgb(h):
     def lin(c):
         c = int(c, 16) / 255
@@ -47,279 +48,353 @@ def srgb(h):
     return (lin(h[1:3]), lin(h[3:5]), lin(h[5:7]), 1.0)
 
 
-def emission_material(name, build):
+SHADE = 0.86          # brightness of the shaded side (two-tone toon shading)
+
+
+def toon(name, base_socket_builder, shade=SHADE):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
+    diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    s2r = nt.nodes.new("ShaderNodeShaderToRGB")
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.interpolation = "CONSTANT"
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = (shade, shade, shade * 1.01, 1)
+    ramp.color_ramp.elements[1].position = 0.16
+    ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+    nt.links.new(diff.outputs[0], s2r.inputs[0])
+    nt.links.new(s2r.outputs[0], ramp.inputs[0])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    base = base_socket_builder(nt)
+    nt.links.new(base, mul.inputs[6])
+    nt.links.new(ramp.outputs[0], mul.inputs[7])
     em = nt.nodes.new("ShaderNodeEmission")
     out = nt.nodes.new("ShaderNodeOutputMaterial")
+    nt.links.new(mul.outputs[2], em.inputs["Color"])
     nt.links.new(em.outputs[0], out.inputs[0])
-    build(nt, em.inputs["Color"])
     return m
 
 
-def body_material():
-    """White skin; per-vertex attributes 'prim' / 'sec' / 'hair' (smoothed 0..1) thresholded at 0.5, so the
-    colour borders are smooth curves on the subdivided mesh."""
-    def build(nt, colour_in):
-        col = nt.nodes.new("ShaderNodeRGB")
-        col.outputs[0].default_value = srgb("#FFFFFF")
-        cur = col.outputs[0]
-        for attr, hexcol in (("sec", "#F9C6A0"), ("prim", "#FF7A1A"), ("hair", "#3F4A52")):
-            a = nt.nodes.new("ShaderNodeAttribute")
-            a.attribute_name = attr
-            gt = nt.nodes.new("ShaderNodeMath")
-            gt.operation = "GREATER_THAN"
-            gt.inputs[1].default_value = 0.5
-            nt.links.new(a.outputs["Fac"], gt.inputs[0])
-            c = nt.nodes.new("ShaderNodeRGB")
-            c.outputs[0].default_value = srgb(hexcol)
-            mix = nt.nodes.new("ShaderNodeMix")
-            mix.data_type = "RGBA"
-            nt.links.new(gt.outputs[0], mix.inputs["Factor"])
-            nt.links.new(cur, mix.inputs[6])
-            nt.links.new(c.outputs[0], mix.inputs[7])
-            cur = mix.outputs[2]
-        nt.links.new(cur, colour_in)
-    return emission_material("body", build)
-
-
-def outline_material():
-    def build(nt, colour_in):
+def flat_colour(hexcol):
+    def build(nt):
         c = nt.nodes.new("ShaderNodeRGB")
-        c.outputs[0].default_value = srgb("#37424A")
-        nt.links.new(c.outputs[0], colour_in)
-    m = emission_material("outline", build)
-    m.use_backface_culling = True
-    return m
+        c.outputs[0].default_value = srgb(hexcol)
+        return c.outputs[0]
+    return build
 
 
-OUTLINE_M = 0.0105            # outline thickness in metres (inverted hull)
+def body_colour(nt):
+    col = nt.nodes.new("ShaderNodeRGB")
+    col.outputs[0].default_value = srgb("#FFFFFF")
+    cur = col.outputs[0]
+    for attr, hexcol in (("sec", "#FBC9A2"), ("prim", "#FF7A1A"), ("hair", "#3F4A52")):
+        a = nt.nodes.new("ShaderNodeAttribute")
+        a.attribute_name = attr
+        gt = nt.nodes.new("ShaderNodeMath")
+        gt.operation = "GREATER_THAN"
+        gt.inputs[1].default_value = 0.5
+        nt.links.new(a.outputs["Fac"], gt.inputs[0])
+        c = nt.nodes.new("ShaderNodeRGB")
+        c.outputs[0].default_value = srgb(hexcol)
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        nt.links.new(gt.outputs[0], mix.inputs["Factor"])
+        nt.links.new(cur, mix.inputs[6])
+        nt.links.new(c.outputs[0], mix.inputs[7])
+        cur = mix.outputs[2]
+    return cur
 
 
-def build_human():
+EQUIP_COLOURS = {
+    "steel_dark": "#3B464E", "steel": "#A9B5BC", "plate": "#46525A", "plate_hub": "#8C99A1",
+    "frame": "#9AA8B0", "pad": "#4F6B79", "rubber": "#2F383E", "cable": "#2A3237", "stack": "#5E6B73",
+    "mat": "#9FD8D0", "box": "#D6DEE2", "rope": "#3E4A52", "floor": "#EDF1F3",
+}
+
+
+def make_materials():
+    for k, h in EQUIP_COLOURS.items():
+        if k == "floor":
+            m = bpy.data.materials.new(k)
+            m.use_nodes = True
+            nt = m.node_tree
+            nt.nodes.clear()
+            em = nt.nodes.new("ShaderNodeEmission")
+            em.inputs["Color"].default_value = srgb(h)
+            out = nt.nodes.new("ShaderNodeOutputMaterial")
+            nt.links.new(em.outputs[0], out.inputs[0])
+            E.MAT[k] = m
+        else:
+            E.MAT[k] = toon(k, flat_colour(h), 0.82)
+    return toon("body", body_colour)
+
+
+# ---- scene ---------------------------------------------------------------------------------------------
+LINE = srgb("#37424A")[:3]
+
+
+def setup_scene():
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
-    macro = {"gender": 1.0, "age": 0.5, "muscle": 1.0, "weight": 0.55, "proportions": 0.85, "height": 0.5,
-             "cupsize": 0.5, "firmness": 0.5, "race": {"asian": 0.33, "caucasian": 0.34, "african": 0.33}}
-    human = HumanService.create_human(macro_detail_dict=macro)
-    rig = HumanService.add_builtin_rig(human, "default")
-    human.data.materials.clear()
-    human.data.materials.append(body_material())
-    human.data.materials.append(outline_material())
-    for p in human.data.polygons:
-        p.use_smooth = True
-    sub = human.modifiers.new("smooth", "SUBSURF")
-    sub.levels = sub.render_levels = 2
-    hull = human.modifiers.new("outline", "SOLIDIFY")
-    hull.thickness = OUTLINE_M
-    hull.offset = 1.0
-    hull.use_flip_normals = True
-    hull.use_rim = False
-    hull.material_offset = 1
-    # no outline around the mesh's holes (eye sockets, mouth): they would show the hull's inside as dark blobs
-    me = human.data
-    edge_faces = {}
-    for p in me.polygons:
-        for ek in p.edge_keys:
-            edge_faces[ek] = edge_faces.get(ek, 0) + 1
-    hole = {v for ek, n in edge_faces.items() if n == 1 for v in ek}
-    nb = {}
-    for e in me.edges:
-        a, b = e.vertices
-        nb.setdefault(a, []).append(b)
-        nb.setdefault(b, []).append(a)
-    for _ in range(3):
-        hole |= {k for v in list(hole) for k in nb.get(v, ())}
-    # nor on the front of the face (eyes, nostrils, lips would become dark blobs; the chart face is plain)
-    face_bones = {g.index for g in human.vertex_groups if g.name.startswith(
-        ("head", "jaw", "eye", "oris", "levator", "oculi", "orbicularis", "risorius", "special", "tongue"))}
-    me.calc_normals_split() if hasattr(me, "calc_normals_split") else None
-    for v in me.vertices:
-        w = sum(g.weight for g in v.groups if g.group in face_bones)
-        if w > 0.5 and v.normal.y < -0.25:
-            hole.add(v.index)
-    vg = human.vertex_groups.new(name="hull")
-    vg.add([v.index for v in me.vertices if v.index not in hole], 1.0, "REPLACE")
-    hull.vertex_group = "hull"
-    hull.thickness_vertex_group = 0.0
-    return human, rig
-
-
-def setup_render():
     sc = bpy.context.scene
-    engines = {e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}
-    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+    sc.render.engine = "BLENDER_EEVEE"
     sc.render.resolution_x, sc.render.resolution_y = figure.W * K, figure.H * K
     sc.render.film_transparent = True
     sc.view_settings.view_transform = "Standard"
-    sc.render.use_freestyle = False
+    sc.view_settings.look = "None"
+    colls = {}
+    for name in ("body", "equip", "floor"):
+        c = bpy.data.collections.new(name)
+        sc.collection.children.link(c)
+        colls[name] = c
+    # Freestyle: outer silhouettes, inner contours (an arm in front of the chest), equipment creases
+    sc.render.use_freestyle = True
+    sc.render.line_thickness_mode = "ABSOLUTE"
+    sc.render.line_thickness = 1.0
+    vl = sc.view_layers[0]
+    vl.use_freestyle = True
+    fs = vl.freestyle_settings
+    fs.crease_angle = math.radians(128)
+    for ls in list(fs.linesets):
+        fs.linesets.remove(ls)
+
+    def lineset(name, coll, thick, crease, border):
+        ls = fs.linesets.new(name)
+        ls.select_by_visibility = True
+        ls.visibility = "VISIBLE"
+        ls.select_by_edge_types = True
+        ls.select_silhouette = True
+        ls.select_border = border
+        ls.select_crease = crease
+        ls.select_contour = True
+        ls.select_external_contour = True
+        ls.select_by_collection = True
+        ls.collection = coll
+        st = ls.linestyle
+        st.color = LINE
+        st.thickness = thick * K / 4
+        st.thickness_position = "CENTER"
+        st.caps = "ROUND"
+        st.chaining = "PLAIN"
+        st.use_same_object = True
+        return ls
+
+    lineset("body", colls["body"], 4.2, False, False)
+    lineset("equip", colls["equip"], 3.4, True, True)
     cam_data = bpy.data.cameras.new("cam")
     cam_data.type = "ORTHO"
+    cam_data.clip_start, cam_data.clip_end = 0.1, 100
     cam = bpy.data.objects.new("cam", cam_data)
     sc.collection.objects.link(cam)
     sc.camera = cam
-    cam_data.ortho_scale = max(figure.W, figure.H) / S
-    return sc, cam
+    sun_data = bpy.data.lights.new("sun", "SUN")
+    sun_data.energy = 3.0
+    sun_data.use_shadow = False
+    sun = bpy.data.objects.new("sun", sun_data)
+    sc.collection.objects.link(sun)
+    return sc, cam, sun, colls
 
 
-# ---- pose-canvas <-> 3D --------------------------------------------------------------------------------
-CX, CY = figure.W / 2, (figure.H - 2 * figure.TOP) / 2  # canvas centre in pose coords (y from -TOP)
+def cam_axes(az, el):
+    """Camera position direction (from the subject) in Blender world for azimuth/elevation (deg).
+    az 0 = from the person's right side (they face screen-right), 90 = from the front, -90 = from behind."""
+    a, e = math.radians(az), math.radians(el)
+    pos = bl((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+    f = -pos.normalized()
+    right = f.cross(Vector((0, 0, 1))).normalized()
+    up = right.cross(f).normalized()
+    return pos.normalized(), f, right, up
 
 
-def to3d(view, u, v, depth=0.0) -> Vector:
-    h, z = (u - CX) / S, (figure.GROUND - v) / S
-    if view == "side":
-        return Vector((depth, -h, z))
-    if view == "front":
-        return Vector((h, depth, z))
-    return Vector((-h, depth, z))
+def scene_points(colls, skip_floor=True):
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts = []
+    for name, c in colls.items():
+        if skip_floor and name == "floor":
+            continue
+        for o in c.objects:
+            if o.type != "MESH":
+                continue
+            ev = o.evaluated_get(dg)
+            mw = ev.matrix_world
+            vs = ev.data.vertices
+            step = max(1, len(vs) // 4000)
+            pts += [mw @ vs[i].co for i in range(0, len(vs), step)]
+    return pts
 
 
-def to2d(view, p: Vector) -> tuple[float, float]:
-    h = -p.y if view == "side" else (p.x if view == "front" else -p.x)
-    return CX + h * S, figure.GROUND - p.z * S
+def clear(coll):
+    for o in list(coll.objects):
+        me = o.data if o.type == "MESH" else None
+        bpy.data.objects.remove(o, do_unlink=True)
+        if me is not None and me.users == 0:
+            bpy.data.meshes.remove(me)
 
 
-def place_camera(cam, view):
-    centre = to3d(view, CX, CY)
-    d = {"side": Vector((-1, 0, 0)), "front": Vector((0, -1, 0)), "back": Vector((0, 1, 0))}[view]
-    cam.location = centre + d * 10
-    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+# ---- the poser API used by exercises3d ---------------------------------------------------------------
+class Poser:
+    def __init__(self, body: rig3d.Body):
+        self.b = body
+        self.lm = {}
+
+    # body
+    def pose(self, pelvis=(0, 0, 0.93), pitch=0.0, roll=0.0, yaw=0.0, lumbar=0.0, thoracic=0.0, side=0.0,
+             twist=0.0, neck=0.0, head=0.0, turn=0.0, shrug=0.0, protract=0.0, shrugL=None, shrugR=None,
+             protractL=None, protractR=None):
+        b = self.b
+        b.reset()
+        b.place(pelvis, pitch, roll, yaw)
+        b.spine(lumbar, thoracic, side, twist)
+        b.neck(neck, head, turn)
+        b.girdle("L", shrug if shrugL is None else shrugL, protract if protractL is None else protractL)
+        b.girdle("R", shrug if shrugR is None else shrugR, protract if protractR is None else protractR)
+        self.lm = {k: v for k, v in b.landmarks().items()}
+
+    def L(self, name) -> Vector:
+        """Landmark in ex coordinates."""
+        v = self.b.landmarks()[name]
+        return Vector(ex(v))
+
+    def rel(self, name, dx=0.0, dy=0.0, dz=0.0) -> tuple:
+        p = self.L(name)
+        return (p.x + dx, p.y + dy, p.z + dz)
+
+    def up(self) -> Vector:
+        return self.L("_up")
+
+    def fwd(self) -> Vector:
+        return self.L("_fwd")
+
+    # limbs (L-side values, mirrored for R when both=True)
+    @staticmethod
+    def mirror(v):
+        return None if v is None else (v[0], -v[1], v[2])
+
+    def arms(self, grip, elbow=(-1, 0.3, 0), palm=(0, 0, -1), hand="grip", fingers_dir=None, wrist_flex=0.0,
+             only=None, at="grip"):
+        for s in ("L", "R") if only is None else (only,):
+            m = (lambda v: v) if s == "L" else self.mirror
+            self.b.arm(s, m(grip), m(elbow), m(palm), hand, m(fingers_dir), wrist_flex, at=at)
+
+    def arm(self, s, grip, elbow=(-1, 0.3, 0), palm=(0, 0, -1), hand="grip", fingers_dir=None, wrist_flex=0.0,
+            at="grip"):
+        self.b.arm(s, grip, elbow, palm, hand, fingers_dir, wrist_flex, at=at)
+
+    def legs(self, ankle, knee=(1, 0.08, 0), foot="floor", toe=(1, 0.12, 0), ankle_deg=0.0, only=None):
+        for s in ("L", "R") if only is None else (only,):
+            m = (lambda v: v) if s == "L" else self.mirror
+            ft = foot if isinstance(foot, str) else (m(foot[0]), m(foot[1]))
+            self.b.leg(s, m(ankle), m(knee), ft, m(toe), ankle_deg)
+
+    def leg(self, s, ankle, knee=(1, 0.08, 0), foot="floor", toe=(1, 0.12, 0), ankle_deg=0.0):
+        self.b.leg(s, ankle, knee, foot, toe, ankle_deg)
+
+    def hang_arms(self, out=0.07, fwd=0.03, palm_in=True):
+        """Relaxed arms hanging at the sides."""
+        dn = -self.up()
+        f = self.fwd()
+        for s in ("L", "R"):
+            sh = self.L("shoulder" + s)
+            lat = Vector((0, 1 if s == "L" else -1, 0))
+            g = sh + dn * 0.6 + lat * out + f * fwd
+            palm = -lat if palm_in else -f
+            self.b.arm(s, tuple(g), tuple(-f + lat * 0.3), tuple(palm), "relaxed")
+
+    def stand(self, width=0.11, x=0.0, toe_out=0.15, knee_out=0.08):
+        self.legs((x, width, rig3d.ANKLE_H), knee=(1, knee_out, 0), toe=(1, toe_out, 0))
+
+    # results
+    def g(self, s) -> Vector:
+        return Vector(ex(self.b.grip_point(s)))
+
+    def axes(self, s):
+        fd, pn, ax = self.b.hand_axes(s)
+        return Vector(ex(fd)), Vector(ex(pn)), Vector(ex(ax))
+
+    def mid(self) -> Vector:
+        return (self.g("L") + self.g("R")) / 2
+
+    def bar_axis(self) -> Vector:
+        return (self.g("L") - self.g("R")).normalized()
 
 
-def dir2d_to3d(view, d2, side, lateral=0.0, fwd=0.0) -> Vector:
-    """2D segment direction (pose coords, y down) -> 3D unit vector. side = +1 .L / -1 .R."""
-    dx, dy = d2
-    if view == "side":
-        v = Vector((side * lateral, -dx, -dy))
-    elif view == "front":
-        v = Vector((dx, -fwd, -dy))
-    else:
-        v = Vector((-dx, -fwd, -dy))
-    return v.normalized() if v.length > 1e-6 else Vector((0, 0, -1))
-
-
-# ---- posing --------------------------------------------------------------------------------------------
-def aim(rig, name, d3: Vector):
-    pb = rig.pose.bones[name]
-    rest = pb.bone.matrix_local
-    head = pb.matrix.translation.copy()
-    rest_dir = (rest.to_3x3() @ Vector((0, 1, 0))).normalized()
-    q = rest_dir.rotation_difference(d3)
-    rot = q.to_matrix() @ rest.to_3x3()
-    pb.matrix = Matrix.Translation(head) @ rot.to_4x4()
-    bpy.context.view_layer.update()
-
-
-def seg(j, a, b):
-    pa, pb_ = j[a], j[b]
-    return pb_[0] - pa[0], pb_[1] - pa[1]
-
-
-def pose_rig(rig, p: figure.Pose, j: dict):
-    for pb in rig.pose.bones:
-        pb.matrix_basis = Matrix.Identity(4)
-    bpy.context.view_layer.update()
-    view = p.view
-    if view == "side":
-        torso, head = seg(j, "hip", "shoulder"), seg(j, "neck", "head")
-        sides = {".R": "", ".L": "2"}          # camera at -X sees the right side
-    else:
-        torso, head = seg(j, "hipc", "shc"), seg(j, "neck", "head")
-        sides = {".L": "", ".R": "2"} if view == "front" else {".R": "", ".L": "2"}
-    for b in ("spine05", "spine04", "spine03", "spine02", "spine01"):
-        aim(rig, b, dir2d_to3d(view, torso, 0))
-    for b in ("neck01", "neck02", "neck03", "head"):
-        aim(rig, b, dir2d_to3d(view, head, 0))
-    for bs, sfx in sides.items():
-        sgn = 1 if bs == ".L" else -1
-        sh = "shoulder" + (sfx if view != "side" else "")
-        hip = "hip" + (sfx if view != "side" else "")
-        ua = dir2d_to3d(view, seg(j, sh, "elbow" + sfx), sgn, lateral=0.22, fwd=0.12)
-        fa = dir2d_to3d(view, seg(j, "elbow" + sfx, "wrist" + sfx), sgn, lateral=0.1, fwd=0.12)
-        hd = dir2d_to3d(view, seg(j, "wrist" + sfx, "hand" + sfx), sgn, lateral=0.05, fwd=0.1)
-        th = dir2d_to3d(view, seg(j, hip, "knee" + sfx), sgn, lateral=0.1)
-        sh_ = dir2d_to3d(view, seg(j, "knee" + sfx, "ankle" + sfx), sgn, lateral=0.05)
-        ft = dir2d_to3d(view, seg(j, "ankle" + sfx, "toe" + sfx), sgn, lateral=0.12, fwd=0.6)
-        for b, d in (("upperarm01", ua), ("upperarm02", ua), ("lowerarm01", fa), ("lowerarm02", fa),
-                     ("wrist", hd), ("upperleg01", th), ("upperleg02", th), ("lowerleg01", sh_),
-                     ("lowerleg02", sh_), ("foot", ft)):
-            aim(rig, b + bs, d)
-
-
-def bone_head(rig, name) -> Vector:
-    return rig.matrix_world @ rig.pose.bones[name].matrix.translation
-
-
-def bone_tail(rig, name) -> Vector:
-    pb = rig.pose.bones[name]
-    return rig.matrix_world @ (pb.matrix @ Vector((0, pb.bone.length, 0)))
-
-
-def hip3d(rig):
-    return (bone_head(rig, "upperleg01.L") + bone_head(rig, "upperleg01.R")) / 2
-
-
-def place(rig, human, p, j):
-    """Move the rig so its hip sits on the 2D hip; poses without a fixed hip stand on the floor."""
-    view = p.view
-    target = to3d(view, *(j["hip"] if view == "side" else j["hipc"]))
-    rig.location += target - hip3d(rig)
-    bpy.context.view_layer.update()
-    if p.hip[1] is None:
-        dg = bpy.context.evaluated_depsgraph_get()
-        ev = human.evaluated_get(dg)
-        mw = ev.matrix_world
-        low = min((mw @ v.co).z for v in ev.data.vertices)
-        rig.location.z -= low
-        bpy.context.view_layer.update()
-
-
-def joints2d(rig, view) -> dict:
-    out = {}
-    for sfx, bs in ((("", ".R"), ("2", ".L")) if view in ("side", "back") else (("", ".L"), ("2", ".R"))):
-        out["shoulder" + sfx] = to2d(view, bone_head(rig, "upperarm01" + bs))
-        out["elbow" + sfx] = to2d(view, bone_head(rig, "lowerarm01" + bs))
-        out["wrist" + sfx] = to2d(view, bone_head(rig, "wrist" + bs))
-        out["hand" + sfx] = to2d(view, bone_head(rig, "finger3-1" + bs))
-        out["hip" + sfx] = to2d(view, bone_head(rig, "upperleg01" + bs))
-        out["knee" + sfx] = to2d(view, bone_head(rig, "lowerleg01" + bs))
-        out["ankle" + sfx] = to2d(view, bone_head(rig, "foot" + bs))
-        out["toe" + sfx] = to2d(view, bone_tail(rig, "foot" + bs))
-    out["head"] = to2d(view, (bone_head(rig, "head") + bone_tail(rig, "head")) / 2)
-    out["neck"] = to2d(view, bone_head(rig, "neck01"))
-    if view == "side":
-        out["hip"] = to2d(view, hip3d(rig))
-        out["shoulder"] = to2d(view, (bone_head(rig, "upperarm01.R") + bone_head(rig, "upperarm01.L")) / 2)
-    else:
-        out["hipc"] = to2d(view, hip3d(rig))
-        out["shc"] = to2d(view, bone_head(rig, "neck01"))
-    # the pose's own anchors (hand-held props follow the rendered hands)
-    return {k: (round(v[0], 2), round(v[1], 2)) for k, v in out.items()}
-
-
-# ---- main ----------------------------------------------------------------------------------------------
+# ---- main -------------------------------------------------------------------------------------------------
 def main():
-    human, rig = build_human()
+    sc, cam, sun, colls = setup_scene()
+    E.COLL = colls["equip"]
+    body_mat = make_materials()
+    human, rig = rig3d.build_human(body_mat)
+    for c in human.users_collection:
+        c.objects.unlink(human)
+    colls["body"].objects.link(human)
+    for c in rig.users_collection:
+        c.objects.unlink(rig)
+    colls["body"].objects.link(rig)
+    body = rig3d.Body(human, rig)
+    rig3d.ANKLE_H = body.h0("foot.L").z
     regions = muscles3d.face_regions(human)
-    sc, cam = setup_render()
-    todo = [e for e in lifting.EXERCISES if not FILTER or any(f in e.key for f in FILTER)]
-    for e in todo:
+    P = Poser(body)
+    keys = [e.key for e in lifting.EXERCISES
+            if not FILTER or any((f == e.key) if EXACT else (f in e.key) for f in FILTER)]
+    problems = []
+    for key in keys:
+        spec = exercises3d.SCENES.get(key)
+        e = lifting.BY_KEY[key]
+        if spec is None:
+            print("NO SPEC", key)
+            problems.append(f"{key}: no 3D scene")
+            continue
+        if len(spec.steps) != len(e.steps):
+            problems.append(f"{key}: {len(spec.steps)} scene steps for {len(e.steps)} captions")
         muscles3d.paint(human, regions, set(e.primary), set(e.secondary) - set(e.primary))
-        for i, (_, p) in enumerate(e.steps):
-            j = figure.resolve(p)
-            pose_rig(rig, p, j)
-            rig.location = (0, 0, 0)
-            bpy.context.view_layer.update()
-            place(rig, human, p, j)
-            place_camera(cam, p.view)
-            name = f"{e.key}_{i}"
-            sc.render.filepath = str(OUT / f"{name}.png")
+        pos, f, right, up = cam_axes(spec.az, spec.el)
+        # pass 1: frame all steps together
+        us, vs, xy = [], [], []
+        for step in spec.steps:
+            clear(colls["equip"])
+            step(P, E)
+            for p in scene_points(colls):
+                us.append(p.dot(right))
+                vs.append(p.dot(up))
+                xy.append((p.x, p.y))
+        clear(colls["floor"])
+        if spec.floor:
+            xs, ys = [p[0] for p in xy], [p[1] for p in xy]
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            r = max(max(xs) - min(xs), max(ys) - min(ys)) / 2 + 0.25
+            E.COLL = colls["floor"]
+            E.cyl(ex(Vector((cx, cy, -0.012))), ex(Vector((cx, cy, -0.002))), r, "floor", 64, smooth=False)
+            E.COLL = colls["equip"]
+            for k in range(48):
+                a = 2 * math.pi * k / 48
+                p = Vector((cx + r * math.cos(a), cy + r * math.sin(a), 0))
+                us.append(p.dot(right))
+                vs.append(p.dot(up))
+        u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+        aspect = figure.W / figure.H
+        scale = max(u1 - u0, (v1 - v0) * aspect) * (1 + spec.margin)
+        scale = max(scale, spec.min_scale)
+        cam.data.ortho_scale = scale
+        centre = right * ((u0 + u1) / 2) + up * ((v0 + v1) / 2)
+        cam.location = centre + pos * 30
+        cam.rotation_euler = f.to_track_quat("-Z", "Y").to_euler()
+        light = (-f * 0.55 - right * 0.65 + up * 0.9).normalized()   # from the viewer's upper left
+        sun.rotation_euler = (-light).to_track_quat("-Z", "Y").to_euler()
+        # pass 2: render
+        for i, step in enumerate(spec.steps):
+            clear(colls["equip"])
+            step(P, E)
+            for w in dict.fromkeys(body.warnings):
+                problems.append(f"{key} step {i + 1}: {w}")
+            sc.render.filepath = str(OUT / f"{key}_{i}.png")
             bpy.ops.render.render(write_still=True)
-            (OUT / f"{name}.json").write_text(json.dumps(joints2d(rig, p.view)))
-            print("RENDERED", name)
+            print("RENDERED", key, i)
+    print("\n".join(["PROBLEMS:"] + problems) if problems else "NO PROBLEMS")
 
 
 main()
