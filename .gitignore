@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+
+# user data and secrets
+data/app.db
+data/app.db-*
+data/secrets.json
+data/raw/
+data/photos/
+data/app-backup*.db
