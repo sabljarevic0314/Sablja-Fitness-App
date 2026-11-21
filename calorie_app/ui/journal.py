@@ -10,7 +10,7 @@ import flet as ft
 
 from .. import photos
 from ..units import kg_to_display
-from .common import ACCENT, AppContext, card, columns, confirm, hint, num, number_field, page_body, section_title
+from .common import ACCENT, AppContext, pick_date, card, columns, confirm, hint, num, number_field, page_body, section_title
 
 MOODS = [(1, "😞"), (2, "🙁"), (3, "😐"), (4, "🙂"), (5, "😄")]
 KINDS = [("progress", "Progress photo"), ("meal", "Meal"), ("other", "Other")]
@@ -24,7 +24,9 @@ class JournalView:
         self.body = ft.Column(spacing=12)
         self.control = page_body(ft.Column([
             ft.Row([ft.IconButton(ft.Icons.CHEVRON_LEFT, on_click=lambda e: self.go_to(self.day - timedelta(days=1))),
-                    ft.Container(self.date_label, on_click=lambda e: self.go_to(date.today()), tooltip="Back to today"),
+                    ft.Container(ft.Row([ft.Icon(ft.Icons.EVENT, size=18), self.date_label], spacing=6, tight=True),
+                                 on_click=lambda e: pick_date(self.ctx, self.day, self.go_to), tooltip="Choose a day",
+                                 padding=ft.Padding.symmetric(horizontal=8, vertical=4), border_radius=8, ink=True),
                     ft.IconButton(ft.Icons.CHEVRON_RIGHT, on_click=lambda e: self.go_to(self.day + timedelta(days=1)))],
                    alignment=ft.MainAxisAlignment.CENTER),
             self.body,

@@ -35,6 +35,9 @@ class SettingsView:
     def refresh(self) -> None:
         left = [self._updates_card(), self._report_card()]
         right = [self._support_card(), self._about_card()]
+        if getattr(self, "support_first", False):  # opened from the sidebar's "Support the app"
+            self.support_first = False
+            left, right = [self._support_card(), *left], [self._about_card()]
         self.body.controls = [columns(self.ctx.wide, left, right, 3, 2), ft.Container(height=20)]
 
     def _updates_card(self) -> ft.Container:

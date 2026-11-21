@@ -9,7 +9,7 @@ import os
 import flet as ft
 
 from .. import sources
-from ..config import DONATE_URL, PROJECT_ROOT
+from ..config import PROJECT_ROOT
 from ..db import Database
 from .calendar_view import CalendarView
 from .common import ACCENT, AppContext
@@ -145,9 +145,9 @@ class Shell:
         chrome = [self._window_menu(),
                   ft.IconButton(ft.Icons.SETTINGS, tooltip="Settings, updates, report a bug",
                                 selected=self.index == len(NAV), on_click=lambda e: self.select(len(NAV)))]
-        if DONATE_URL:
-            chrome.insert(0, ft.IconButton(ft.Icons.FAVORITE, icon_color=ft.Colors.PINK_400, url=DONATE_URL,
-                                           tooltip="Enjoying the app? Support it with a donation (PayPal)"))
+        if not self.wide:  # narrow layout: the sidebar's support button lives in the header instead
+            chrome.insert(0, ft.IconButton(ft.Icons.FAVORITE, icon_color=ft.Colors.PINK_400, tooltip="Support the app",
+                                           on_click=self.open_support))
         if mode == "borderless":
             chrome += [ft.IconButton(ft.Icons.MINIMIZE, tooltip="Minimize", on_click=self._minimize),
                        ft.IconButton(ft.Icons.CROP_SQUARE, tooltip="Maximize", on_click=self._toggle_max),
@@ -168,7 +168,18 @@ class Shell:
                 on_change=lambda e: self.select(e.control.selected_index),
                 leading=ft.Container(height=8),
             )
-            page.add(ft.Row([rail, ft.VerticalDivider(width=1),
+            rail.expand = True
+            support = ft.Container(
+                ft.Column([ft.Icon(ft.Icons.FAVORITE, color=ft.Colors.PINK_400, size=22),
+                           ft.Text("Support\nthe app", size=11, text_align=ft.TextAlign.CENTER,
+                                   weight=ft.FontWeight.W_500)],
+                          spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
+                width=88, padding=ft.Padding.symmetric(vertical=10), border_radius=12, ink=True,
+                tooltip="Enjoying the app? Support it with a donation", on_click=self.open_support,
+                bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.PINK_400))
+            side = ft.Column([rail, ft.Container(support, padding=ft.Padding.only(bottom=8))], spacing=4,
+                             horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            page.add(ft.Row([side, ft.VerticalDivider(width=1),
                              ft.Column([header, self.content], expand=True, spacing=6)], expand=True))
         else:
             page.navigation_bar = ft.NavigationBar(
@@ -176,6 +187,11 @@ class Shell:
                 destinations=[ft.NavigationBarDestination(icon=i, label=l) for l, i in NAV],
                 on_change=lambda e: self.select(e.control.selected_index))
             page.add(header, self.content)
+
+    def open_support(self, e=None) -> None:
+        """Settings page, which opens with the 'Support the app' card (donation buttons) at the top."""
+        self.settings.support_first = True
+        self.select(len(NAV))
 
     def on_resize(self, e) -> None:
         if self.views and self.ctx.wide != self.wide:
@@ -239,9 +255,9 @@ async def main(page: ft.Page) -> None:
     page.on_keyboard_event = shell.on_key
     ctx.on_data_changed(shell.refresh_all)
 
-    # ---- first run: import the official USDA dataset --------------------------------------
+    # ---- first run: load the bundled food databases (download USDA if there is no seed) ---
     if db.food_count() == 0:
-        status = ft.Text("Preparing the USDA food database (first run only) ...")
+        status = ft.Text("Setting up the food databases (first run only) ...")
         page.add(ft.Column([ft.ProgressRing(), status], horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                            alignment=ft.MainAxisAlignment.CENTER, expand=True))
         page.update()
@@ -253,10 +269,10 @@ async def main(page: ft.Page) -> None:
         try:
             await asyncio.to_thread(sources.ensure_seeded, db, progress)
         except Exception as err:  # offline etc. - the app still works, user can import later
-            ctx.toast(f"Couldn't load USDA data ({err}). Import it from the Foods tab.", error=True)
+            ctx.toast(f"Couldn't set up the food databases ({err}). They will be retried from the Foods tab.", error=True)
         page.controls.clear()
 
-    page.run_task(download_missing_sources, ctx, shell)  # the other official databases, in the background
+    page.run_task(download_missing_sources, ctx, shell)  # FAO tables etc. (not bundled), in the background
     if settings.get("onboarded") != "1":
         page.add(OnboardingView(ctx, shell.after_setup).control)
         page.update()

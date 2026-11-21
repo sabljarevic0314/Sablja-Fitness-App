@@ -9,7 +9,7 @@ import flet as ft
 from ..config import MEALS
 from ..units import kg_to_display, kg_to_unit_parts, weight_input_to_kg
 from .add_food import AddFoodDialog
-from .common import (ACCENT, MACRO_COLORS, AppContext, card, columns, hint, macro_bar, num, number_field,
+from .common import (ACCENT, pick_date, MACRO_COLORS, AppContext, card, columns, hint, macro_bar, num, number_field,
                      page_body, section_title)
 from .custom_foods import QuickAddDialog
 
@@ -19,13 +19,17 @@ class TodayView:
         self.ctx = ctx
         self.day = date.today()
         self.date_label = ft.Text(size=18, weight=ft.FontWeight.W_600)
+        self.today_btn = ft.TextButton("Today", icon=ft.Icons.TODAY, on_click=lambda e: self.go_to(date.today()),
+                                       visible=False)
         self.body = ft.Column(spacing=12)
         self.control = page_body(ft.Column([
             ft.Row(
                 [ft.IconButton(ft.Icons.CHEVRON_LEFT, on_click=lambda e: self.shift(-1)),
-                 ft.Container(self.date_label, on_click=lambda e: self.go_to(date.today()),
-                              tooltip="Back to today"),
-                 ft.IconButton(ft.Icons.CHEVRON_RIGHT, on_click=lambda e: self.shift(1))],
+                 ft.Container(ft.Row([ft.Icon(ft.Icons.EVENT, size=18), self.date_label], spacing=6, tight=True),
+                              on_click=lambda e: pick_date(self.ctx, self.day, self.go_to), tooltip="Choose a day",
+                              padding=ft.Padding.symmetric(horizontal=8, vertical=4), border_radius=8, ink=True),
+                 ft.IconButton(ft.Icons.CHEVRON_RIGHT, on_click=lambda e: self.shift(1)),
+                 self.today_btn],
                 alignment=ft.MainAxisAlignment.CENTER,
             ),
             self.body,
@@ -120,6 +124,7 @@ class TodayView:
     def refresh(self) -> None:
         db = self.ctx.db
         self.date_label.value = self._date_text()
+        self.today_btn.visible = self.day != date.today()
         targets = self._targets_for_day()
         entries = db.entries_for_day(self.day)
         eaten = {k: sum(e[k] for e in entries) for k in ("kcal", "protein", "carbs", "fat")}
