@@ -146,3 +146,47 @@ def test_today_date_picker(db):
     assert picked == [date(2026, 1, 5)]
     tv.go_to(date(2026, 1, 5))
     assert tv.today_btn.visible
+
+
+# ---- reset progress --------------------------------------------------------------------------
+def test_reset_progress(db, tmp_path, monkeypatch):
+    import zipfile
+    from calorie_app import data_io
+    photos = tmp_path / "photos"
+    (photos / "2026-11").mkdir(parents=True)
+    (photos / "2026-11" / "a.jpg").write_bytes(b"jpg")
+    monkeypatch.setattr(data_io, "PHOTOS_DIR", photos)
+    day = TODAY.isoformat()
+    db.execute("INSERT INTO log_entries(day, meal, food_id, food_name, grams, kcal, protein, carbs, fat, created_at) "
+               "VALUES (?, 'breakfast', 1, 'Oats', 50, 190, 6, 33, 3, ?)", (day, day))
+    db.execute("INSERT INTO weight_log(day, kg) VALUES (?, 80)", (day,))
+    db.execute("INSERT INTO workout_sets(day, exercise_key, set_no, weight_kg, reps, created_at) "
+               "VALUES (?, 'bench_press', 1, 60, 8, ?)", (day, day))
+    db.execute("INSERT INTO favorites(food_id) VALUES (1)")
+    db.set_setting("age", "41")
+    db.set_setting("onboarded", "1")
+    db.set_setting("window_mode", "mini")
+
+    backup = data_io.reset_progress(db, backup_dir=tmp_path / "backups")
+    assert backup.exists() and "photos/2026-11/a.jpg" in zipfile.ZipFile(backup).namelist()
+    for table in data_io.PROGRESS_TABLES:
+        assert db.query(f"SELECT COUNT(*) AS n FROM {table}")[0]["n"] == 0
+    assert not photos.exists()
+    assert db.query("SELECT COUNT(*) AS n FROM favorites")[0]["n"] == 1  # foods/favorites kept
+    s = db.get_settings()
+    assert s["age"] == "41" and s["onboarded"] == "1" and s["window_mode"] == "mini"
+
+    data_io.reset_progress(db, include_profile=True, backup_dir=tmp_path / "backups")
+    s = db.get_settings()
+    assert s["age"] == "30" and s["onboarded"] == "0" and s["window_mode"] == "mini"
+
+    data_io.restore(db, backup)  # the automatic backup brings everything back
+    assert db.query("SELECT COUNT(*) AS n FROM log_entries")[0]["n"] == 1
+
+
+def test_reset_dialog_builds(db):
+    from calorie_app.ui.settings import SettingsView
+    ctx = _ctx(db)
+    sv = SettingsView(ctx)
+    sv._ask_reset()
+    assert ctx.page.show_dialog.called

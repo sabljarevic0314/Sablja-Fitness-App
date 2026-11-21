@@ -1,4 +1,4 @@
-"""Settings: updates (GitHub releases), bug / feature reports, support (donations), about."""
+"""Settings: reminders, updates (GitHub releases), bug / feature reports, support (donations), reset, about."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import webbrowser
 
 import flet as ft
 
+from .. import data_io
 from .. import reminders as rem
 from .. import updates
 from ..config import APP_VERSION, DATA_DIR, DONATE_LINKS, REPO_URL
@@ -15,8 +16,9 @@ from .common import AppContext, card, columns, hint, page_body, section_title
 
 
 class SettingsView:
-    def __init__(self, ctx: AppContext):
+    def __init__(self, ctx: AppContext, rerun_setup=None):
         self.ctx = ctx
+        self.rerun_setup = rerun_setup  # Shell.rerun_setup - after a reset that includes the profile
         self.db = ctx.db
         self.busy = False
         self.upd_status = hint("")
@@ -35,10 +37,10 @@ class SettingsView:
     # ---- rendering ------------------------------------------------------------------------
     def refresh(self) -> None:
         left = [self._reminders_card(), self._updates_card(), self._report_card()]
-        right = [self._support_card(), self._about_card()]
+        right = [self._support_card(), self._about_card(), self._reset_card()]
         if getattr(self, "support_first", False):  # opened from the sidebar's "Support the app"
             self.support_first = False
-            left, right = [self._support_card(), *left], [self._about_card()]
+            left, right = [self._support_card(), *left], [self._about_card(), self._reset_card()]
         self.body.controls = [columns(self.ctx.wide, left, right, 3, 2), ft.Container(height=20)]
 
     # ---- reminders -------------------------------------------------------------------------
@@ -187,6 +189,63 @@ class SettingsView:
                  "and licence on the Foods page. The FAO/INFOODS tables are for private, non-commercial use."),
             ft.TextButton("Source code & licence", icon=ft.Icons.CODE, url=REPO_URL),
         )
+
+    # ---- reset progress -------------------------------------------------------------------
+    def _reset_card(self) -> ft.Container:
+        return card(
+            section_title("Reset progress", ft.Icons.RESTART_ALT),
+            ft.Text("Start fresh: deletes your food log, water, weigh-ins, journal + photos and workouts."),
+            hint("Your foods, recipes, saved meals, favorites and reminders stay. A backup is saved first."),
+            ft.Row([ft.OutlinedButton("Reset my progress ...", icon=ft.Icons.DELETE_FOREVER, on_click=self._ask_reset,
+                                      style=ft.ButtonStyle(color=ft.Colors.RED_700))]),
+        )
+
+    def _ask_reset(self, e=None) -> None:
+        profile = ft.Checkbox(value=False)  # label as a separate Text so it wraps inside the dialog
+        red = ft.ButtonStyle(bgcolor=ft.Colors.RED_700, color=ft.Colors.WHITE)
+        reset_btn = ft.FilledButton("Reset", icon=ft.Icons.DELETE_FOREVER, disabled=True,
+                                    on_click=lambda e: self.ctx.page.run_task(self._do_reset, profile.value))
+
+        def agree(e):  # the button stays greyed out until the user confirms
+            reset_btn.disabled = not e.control.value
+            reset_btn.style = None if reset_btn.disabled else red
+            self.ctx.page.update()
+
+        self.ctx.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Reset your progress?"),
+            content=ft.Column([
+                ft.Text("This deletes:", weight=ft.FontWeight.W_600),
+                ft.Text("• every logged food and quick add\n• water and weigh-ins (weight chart)\n"
+                        "• journal entries and photos\n• cardio workouts and lifting sets\n"
+                        "• calendar history and streaks"),
+                ft.Text("This keeps:", weight=ft.FontWeight.W_600),
+                ft.Text("• food databases, your own foods, recipes, saved meals, favorites\n"
+                        "• reminders and app settings"),
+                ft.Row([profile, ft.Text("Also reset my profile and goals (body data, calorie goal, lifting "
+                                         "plan) and run the setup again", expand=True)],
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                hint(f"A full backup is saved to {DATA_DIR / 'backups'} first - Foods page > Restore backup "
+                     "brings everything back."),
+                ft.Checkbox(label="Yes, I want to delete my progress", value=False, on_change=agree),
+            ], tight=True, width=480, spacing=8),
+            actions=[ft.TextButton("Cancel", on_click=lambda e: self.ctx.page.pop_dialog()), reset_btn],
+        ))
+
+    async def _do_reset(self, include_profile: bool) -> None:
+        self.ctx.page.pop_dialog()
+        try:
+            backup = await asyncio.to_thread(data_io.reset_progress, self.db, include_profile)
+        except Exception as err:
+            self.ctx.toast(f"Reset failed: {err}", error=True)
+            return
+        if include_profile and self.rerun_setup:
+            self.rerun_setup()
+        else:
+            self.ctx.current_targets()  # re-snapshot today's target
+            self.ctx.data_changed()
+            self.refresh()
+            self.ctx.page.update()
+        self.ctx.toast(f"Progress reset. Backup saved: {backup.name}")
 
     # ---- bug reports ----------------------------------------------------------------------
     def _report(self, e) -> None:

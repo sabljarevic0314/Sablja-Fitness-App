@@ -203,3 +203,41 @@ def _restore_db(db: Database, path: Path) -> None:
     finally:
         src.close()
     db._migrate()  # an older backup gets upgraded to the current schema
+
+
+# ---- reset progress -----------------------------------------------------------------------
+# Everything the user has tracked. Foods, recipes, favorites, saved meals, reminders and app settings stay.
+PROGRESS_TABLES = ["log_entries", "water_log", "weight_log", "daily_targets", "journal", "journal_photos",
+                   "exercise_log", "workout_sets"]
+# Body data + goals (asked again by the setup wizard when the profile is reset too).
+PROFILE_SETTINGS = ["sex", "age", "height_cm", "weight_kg", "activity", "goal_weight_kg", "rate_kg_per_week",
+                    "protein_pct", "carbs_pct", "fat_pct", "water_goal_ml", "water_step_ml",
+                    "calorie_target_override", "job_type", "training_days", "daily_steps", "lifting_program",
+                    "lifting_level", "onboarded"]
+
+
+def reset_progress(db: Database, include_profile: bool = False, backup_dir: Path | None = None) -> Path:
+    """Delete all tracked progress (food log, water, weigh-ins, journal + photos, workouts, day ratings).
+    A full backup (.zip) is written first so the reset can be undone with 'Restore backup'; returns its path.
+    include_profile=True also resets body data + goals to defaults (the setup wizard runs again)."""
+    from .config import DATA_DIR
+    from .db import DEFAULT_SETTINGS
+    backup_dir = Path(backup_dir or DATA_DIR / "backups")
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp, n = f"{datetime.now():%Y-%m-%d_%H%M%S}", 1
+    dest = backup_dir / f"before-reset-{stamp}.zip"
+    while dest.exists():  # never overwrite an earlier reset's backup
+        n += 1
+        dest = backup_dir / f"before-reset-{stamp}-{n}.zip"
+    backup(db, dest)
+    with db._lock, db.conn:
+        for table in PROGRESS_TABLES:
+            db.conn.execute(f"DELETE FROM {table}")
+        if include_profile:
+            for key in PROFILE_SETTINGS:
+                db.conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) "
+                                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                                (key, DEFAULT_SETTINGS.get(key, "")))
+    if PHOTOS_DIR.exists():
+        shutil.rmtree(PHOTOS_DIR, ignore_errors=True)
+    return dest

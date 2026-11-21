@@ -10,7 +10,7 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python main.py                       # start (first run loads seed/foods_seed.db, then setup wizard)
 .venv/Scripts/python tools/build_seed.py           # (re)build seed/foods_seed.db from data/raw - run before flet build
-.venv/Scripts/python -m pytest -q tests            # 54 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m pytest -q tests            # 58 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
@@ -133,7 +133,9 @@ calorie_app/
     insights.py              what-can-I-eat, rules, week vs week, calorie sources, nutrition quality, patterns, activity
     foods.py / import_dialog.py  databases with switches, own data, column-mapping import, export/backup
     goals.py
-    settings.py              gear icon in the header (not a nav tab): reminders, updates, report bug/feature, donate, about
+    settings.py              gear icon in the header (not a nav tab): reminders, updates, report bug/feature, donate, about,
+                             reset progress (data_io.reset_progress: zip backup to <data>/backups first, wipes
+                             PROGRESS_TABLES + photos; optional profile reset re-runs the wizard)
                              (sidebar 'Support the app' opens it with the Support card first)
 tests/test_core.py, test_fitness.py, test_sources.py (real-file tests skip if data/raw is missing)
 installer/setup.iss          Inno Setup script -> dist/SabljaFitnessApp-Setup.exe (fixed name = update asset)
@@ -239,5 +241,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - User declined (2026-11-21): barcode lookup, body measurements, weekly summary, language, auto backups, fasting.
 - v1.1.0 (2026-11-21): 3D exercise pictures rebuilt (see tools/blender), 12 programs x 3 levels with
   explanations, Ko-fi (config.DONATE_LINKS, .github/FUNDING.yml).
+- Released publicly as **v1.0.0** (2026-11-21, user's choice - the 1.1.0 number was never published): all of the
+  above + "Reset my progress" in Settings.
 - Next ideas: v2 = AI back + dark mode.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).
