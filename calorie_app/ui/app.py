@@ -245,7 +245,7 @@ async def reminder_loop(ctx: AppContext) -> None:
         try:
             for r in rem.due(ctx.db.reminders(), datetime.now(), fired):
                 fired.add((r["id"], datetime.now().date().isoformat()))
-                rem.notify(r["title"], "Sablja Fitness App")
+                rem.notify(r["title"], f"Reminder for {r['time']}")
                 ctx.toast(f"⏰ {r['title']}")
         except Exception:  # never let a reminder problem crash the app
             pass

@@ -273,3 +273,13 @@ def test_updates_helpers(db):
     with pytest.raises(RuntimeError):  # never downloads from anywhere but our releases
         updates.download_installer({"asset": {"browser_download_url": "https://evil.example/x.exe",
                                               "digest": "sha256:00"}})
+
+
+def test_toast_script_quoting():
+    """The toast XML lives in a single-quoted PowerShell string: no bare ' may end it early."""
+    import re
+    from calorie_app import reminders
+    script = reminders.toast_script("It's time", "Ćevapi & <rice>")
+    xml = re.search(r"LoadXml\('(.*?)'\);", script).group(1)
+    assert "''" in xml and not re.search(r"(?<!')'(?!')", xml)
+    assert 'template="ToastGeneric"' in xml and "&amp;" in xml and "&lt;rice&gt;" in xml

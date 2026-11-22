@@ -10,7 +10,7 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python main.py                       # start (first run loads seed/foods_seed.db, then setup wizard)
 .venv/Scripts/python tools/build_seed.py           # (re)build seed/foods_seed.db from data/raw - run before flet build
-.venv/Scripts/python -m pytest -q tests            # 58 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m pytest -q tests            # 59 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
@@ -113,7 +113,9 @@ calorie_app/
   figure.py                  2D figure engine: Pose (joint angles; side/front/back view) -> joints -> primitives; props
   body.py                    anatomy-chart bodies: width profiles -> silhouettes; muscle shapes in bone space (t, s)
                              always outlined, filled orange/peach when targeted; Catmull-Rom smoothing; hands, heads
-  reminders.py               custom reminders: due(), Windows toast via PowerShell app id, start-with-Windows (Run key)
+  reminders.py               custom reminders: due(), Windows toast (PowerShell -EncodedCommand) under our own AppUserModelID
+                             Sablja.SabljaFitnessApp (HKCU\Software\Classes\AppUserModelId: name + icon copied to
+                             data dir), start-with-Windows (Run key)
   bodymap.py                 muscle map = the user's reference chart (assets/bodymap, built by tools/build_bodymap.py)
                              recoloured per exercise; region ids -> muscles in bodymap_regions.py
   figure_png.py              step pictures, first match wins: assets/exercises3d/<key>_<step>.png (complete 3D scene,
@@ -215,6 +217,11 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   `MSYS_NO_PATHCONV=1 ISCC.exe '/DBuildDir=..\build\windows_release' 'installer\setup.iss'` (ISCC lives in
   %LOCALAPPDATA%\Programs\Inno Setup 6). After the folder rename, delete build/flutter/build (stale CMake cache).
   Smoke-test the packaged exe WITHOUT `VIRTUAL_ENV` set (the dev shell's venv var makes it hang on a blank window).
+- Distribution (2026-11-22): GitHub releases (updater source), itch.io https://sabljarevic.itch.io/sablja-fitness-app
+  ($0 or donate; page text in docs/itch_page.md - upload the new exe there too), AlternativeTo (submitted),
+  winget `Sablja.SabljaFitnessApp` (PR microsoft/winget-pkgs#486120; schema 1.28, InstallerType inno, Scope user,
+  ProductCode `{7C2E5B1A-4F3D-4E8B-9A61-5D0C3B2F8E17}_is1`). Every release needs a new winget manifest PR
+  (new version folder, InstallerUrl + InstallerSha256) - `winget validate --manifest <dir>` before submitting.
 - Packaged app: data in %LOCALAPPDATA%\Sablja Fitness App (detected via FLET_APP_STORAGE_DATA);
   renamed from "Sablja Calorie Counter" on 2026-11-21 (repo Sablja-Calorie-Counter -> Sablja-Fitness-App): config moves
   the old %LOCALAPPDATA% folder on first start; installer keeps the same AppId so it upgrades the old install;
@@ -243,5 +250,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   explanations, Ko-fi (config.DONATE_LINKS, .github/FUNDING.yml).
 - Released publicly as **v1.0.0** (2026-11-21, user's choice - the 1.1.0 number was never published): all of the
   above + "Reset my progress" in Settings.
+- v1.0.1 (2026-11-22): reminder notifications fixed (PowerShell quoting broke every toast) and shown as
+  "Sablja Fitness App" with its icon; test button reports errors.
 - Next ideas: v2 = AI back + dark mode.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).

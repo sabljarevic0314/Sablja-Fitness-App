@@ -5,7 +5,7 @@
 ; The in-app updater downloads the release asset named exactly SabljaFitnessApp-Setup.exe.
 
 #define AppName "Sablja Fitness App"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppPublisher "Sablja"
 #define AppExe "sablja-fitness-app.exe"
 #ifndef BuildDir
@@ -57,6 +57,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKA; Subkey: "Software\SabljaFitnessApp"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 ; "Start with Windows" (set from the app's Settings) is removed on uninstall.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Sablja Fitness App"; Flags: uninsdeletevalue dontcreatekey
+; Notification identity (name + icon for reminder toasts), registered by the app itself - removed on uninstall.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Sablja.SabljaFitnessApp"; ValueType: none; Flags: uninsdeletekey dontcreatekey
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
