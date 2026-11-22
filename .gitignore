@@ -11,5 +11,6 @@ data/app.db-*
 data/secrets.json
 data/raw/
 data/photos/
+data/notification_icon.png
 data/app-backup*.db
 seed/

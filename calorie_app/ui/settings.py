@@ -69,8 +69,16 @@ class SettingsView:
             hint("Reminders appear as Windows notifications while the app is running."
                  + ("" if installed else " Starting with Windows is available in the installed version.")),
             ft.Row([ft.TextButton("Send a test notification", icon=ft.Icons.NOTIFICATIONS,
-                                  on_click=lambda e: rem.notify("Sablja Fitness App", "Reminders work!"))]),
+                                  on_click=self._test_notification)]),
         )
+
+    async def _test_notification(self, e) -> None:
+        err = await asyncio.to_thread(rem.notify_checked, "Test notification", "Reminders work!")
+        if err:
+            self.ctx.toast(f"Notification failed: {err}", error=True)
+        else:
+            self.ctx.toast("Test notification sent. Don't see it? Check Windows Settings > System > "
+                           "Notifications (Sablja Fitness App must be allowed, Do not disturb off).")
 
     def _toggle_reminder(self, r: dict, on: bool) -> None:
         self.db.save_reminder(r["id"], r["title"], r["time"], r["days"], on)
