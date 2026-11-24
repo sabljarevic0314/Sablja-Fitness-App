@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
@@ -12,15 +13,56 @@ from ..nutrition import Targets, compute_targets
 if TYPE_CHECKING:
     from ..db import Database
 
-ACCENT = ft.Colors.TEAL
+# The accent follows the theme: teal in light mode, orange in night mode. Text/icons on an ACCENT
+# background use ON_ACCENT (white on teal, black on orange) - never a fixed white.
+ACCENT = ft.Colors.PRIMARY
+ON_ACCENT = ft.Colors.ON_PRIMARY
+LIGHT_SEED = ft.Colors.TEAL
+PAPER_TEXT = "#212121"  # text on the always-white picture cards (exercise steps), in both themes
 WIDE_BREAKPOINT = 1000  # px; at or above this the app uses the desktop layout
 
+# Theme setting (settings.theme): light / dark ("Night") / system (follow Windows)
+THEMES = [("light", "Light", ft.Icons.LIGHT_MODE), ("dark", "Night", ft.Icons.DARK_MODE),
+          ("system", "Auto", ft.Icons.BRIGHTNESS_AUTO)]
+_THEME_MODES = {"light": ft.ThemeMode.LIGHT, "dark": ft.ThemeMode.DARK, "system": ft.ThemeMode.SYSTEM}
+
+
+def light_theme() -> ft.Theme:
+    return ft.Theme(color_scheme_seed=LIGHT_SEED)
+
+
+def night_theme() -> ft.Theme:
+    """Near-black (not pure #000: pure white on pure black glows) with orange highlights."""
+    orange = "#FF8A1F"
+    return ft.Theme(color_scheme_seed=orange, color_scheme=ft.ColorScheme(
+        primary=orange, on_primary="#140A00",
+        primary_container="#4A2608", on_primary_container="#FFD8B8",
+        secondary="#FFB27A", on_secondary="#140A00",
+        secondary_container="#4A2A12", on_secondary_container="#FFD8B8",  # nav indicator, selected segments
+        tertiary="#FFC08A", on_tertiary="#140A00",
+        surface="#101010", on_surface="#EDEDED", on_surface_variant="#A9A9A9",
+        surface_container_lowest="#0B0B0B", surface_container_low="#1B1B1B", surface_container="#202020",
+        surface_container_high="#262626", surface_container_highest="#2E2E2E",
+        surface_tint="#00000000",  # no orange wash over raised surfaces
+        outline="#6A6A6A", outline_variant="#343434",
+        inverse_surface="#EDEDED", on_inverse_surface="#101010", inverse_primary="#B25400",
+        error="#FF6B5E", on_error="#1A0000",
+    ))
+
+
+def apply_theme(page: ft.Page, mode: str | None) -> None:
+    page.theme = light_theme()
+    page.dark_theme = night_theme()
+    page.theme_mode = _THEME_MODES.get(mode or "light", ft.ThemeMode.LIGHT)
+
+
 # Diverging day colours (CLAUDE.md -> Calendar colours). Values: (background, text colour)
+# Text colours are explicit so the light tiles stay readable in night mode too.
 DAY_COLORS: dict[str, tuple[str | None, str | None]] = {
-    "on": (ft.Colors.GREEN_400, None),
-    "over": (ft.Colors.AMBER_400, None),
+    "on": (ft.Colors.GREEN_400, PAPER_TEXT),
+    "over": (ft.Colors.AMBER_400, PAPER_TEXT),
     "very_over": (ft.Colors.RED_400, ft.Colors.WHITE),
-    "under": (ft.Colors.LIGHT_BLUE_200, None),
+    "under": (ft.Colors.LIGHT_BLUE_200, PAPER_TEXT),
     "very_under": (ft.Colors.BLUE_800, ft.Colors.WHITE),
     "none": (ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE), None),
     "today": (None, None),
@@ -38,6 +80,42 @@ class AppContext:
         self.file_picker = file_picker
         self.import_status = ""  # background database download progress (shown on the Foods page)
         self._listeners: list = []
+        self.on_theme_changed = None  # Shell.build - redraws the header's sun/moon button
+
+    @property
+    def is_dark(self) -> bool:
+        """Is night mode showing right now (also when 'Same as Windows' resolves to dark)?"""
+        mode = self.db.get_settings().get("theme", "light")
+        if mode == "system":
+            return getattr(self.page, "platform_brightness", None) == ft.Brightness.DARK
+        return mode == "dark"
+
+    def set_theme(self, mode: str) -> None:
+        self.db.set_setting("theme", mode)
+        apply_theme(self.page, mode)
+        if self.on_theme_changed:
+            self.on_theme_changed()
+        self.page.update()
+        self.sync_title_bar()
+
+    def sync_title_bar(self) -> bool:
+        """Windows draws the title bar, not Flutter: ask DWM for the dark one in night mode
+        (DWMWA_USE_IMMERSIVE_DARK_MODE, Windows 10 20H1+). Returns False until the window exists."""
+        if sys.platform != "win32":
+            return True
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, self.page.title)
+            if not hwnd:
+                return False
+            on = ctypes.c_int(1 if self.is_dark else 0)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 20, ctypes.byref(on), 4)
+            # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED: repaint the frame now
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
+            return True
+        except Exception:  # cosmetic only - never break the app over the title bar
+            return True
 
     @property
     def wide(self) -> bool:

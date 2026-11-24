@@ -12,7 +12,7 @@ from .. import data_io
 from .. import reminders as rem
 from .. import updates
 from ..config import APP_VERSION, DATA_DIR, DONATE_LINKS, REPO_URL
-from .common import AppContext, card, columns, hint, page_body, section_title
+from .common import ACCENT, ON_ACCENT, THEMES, AppContext, card, columns, hint, page_body, section_title
 
 
 class SettingsView:
@@ -37,11 +37,27 @@ class SettingsView:
     # ---- rendering ------------------------------------------------------------------------
     def refresh(self) -> None:
         left = [self._reminders_card(), self._updates_card(), self._report_card()]
-        right = [self._support_card(), self._about_card(), self._reset_card()]
+        right = [self._appearance_card(), self._support_card(), self._about_card(), self._reset_card()]
         if getattr(self, "support_first", False):  # opened from the sidebar's "Support the app"
             self.support_first = False
-            left, right = [self._support_card(), *left], [self._about_card(), self._reset_card()]
+            left, right = [self._support_card(), *left], [self._appearance_card(), self._about_card(), self._reset_card()]
         self.body.controls = [columns(self.ctx.wide, left, right, 3, 2), ft.Container(height=20)]
+
+    # ---- appearance ------------------------------------------------------------------------
+    def _appearance_card(self) -> ft.Container:
+        mode = self.db.get_settings().get("theme", "light")
+        seg = ft.SegmentedButton(
+            selected=[mode], allow_empty_selection=False,
+            segments=[ft.Segment(value=k, label=ft.Text(label), icon=ft.Icon(icon)) for k, label, icon in THEMES],
+            on_change=lambda e: self._set_theme(e.control.selected[0]))
+        return card(section_title("Appearance", ft.Icons.PALETTE_OUTLINED), ft.Row([seg], wrap=True),
+                    hint("Night: dark background with orange highlights. Auto follows your Windows setting. "
+                         "The moon / sun button in the header switches too."))
+
+    def _set_theme(self, mode: str) -> None:
+        self.ctx.set_theme(mode)
+        self.refresh()
+        self.ctx.page.update()
 
     # ---- reminders -------------------------------------------------------------------------
     def _reminders_card(self) -> ft.Container:
@@ -103,9 +119,9 @@ class SettingsView:
 
         def draw_chips():
             chips.controls = [ft.Container(
-                ft.Text(name, size=12, color=ft.Colors.WHITE if str(i) in days else None),
+                ft.Text(name, size=12, color=ON_ACCENT if str(i) in days else None),
                 padding=ft.Padding.symmetric(horizontal=10, vertical=6), border_radius=14, ink=True,
-                bgcolor=ft.Colors.TEAL if str(i) in days else ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE),
+                bgcolor=ACCENT if str(i) in days else ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE),
                 on_click=lambda e, i=i: flip(i)) for i, name in enumerate(rem.DAY_NAMES)]
 
         def flip(i):
@@ -205,7 +221,7 @@ class SettingsView:
             ft.Text("Start fresh: deletes your food log, water, weigh-ins, journal + photos and workouts."),
             hint("Your foods, recipes, saved meals, favorites and reminders stay. A backup is saved first."),
             ft.Row([ft.OutlinedButton("Reset my progress ...", icon=ft.Icons.DELETE_FOREVER, on_click=self._ask_reset,
-                                      style=ft.ButtonStyle(color=ft.Colors.RED_700))]),
+                                      style=ft.ButtonStyle(color=ft.Colors.ERROR))]),
         )
 
     def _ask_reset(self, e=None) -> None:

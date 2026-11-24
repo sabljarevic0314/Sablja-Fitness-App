@@ -283,3 +283,26 @@ def test_toast_script_quoting():
     xml = re.search(r"LoadXml\('(.*?)'\);", script).group(1)
     assert "''" in xml and not re.search(r"(?<!')'(?!')", xml)
     assert 'template="ToastGeneric"' in xml and "&amp;" in xml and "&lt;rice&gt;" in xml
+
+
+def test_night_mode(db):
+    """Theme setting -> page theme mode; Settings' Appearance card switches it; night palette is orange on near-black."""
+    import flet as ft
+    from calorie_app.ui.common import AppContext, apply_theme, night_theme
+    from calorie_app.ui.settings import SettingsView
+
+    page = MagicMock()
+    page.width, page.title = 1400, "no such window"
+    ctx = AppContext(page, db, MagicMock())
+    for mode, want in (("light", ft.ThemeMode.LIGHT), ("dark", ft.ThemeMode.DARK), ("system", ft.ThemeMode.SYSTEM),
+                       (None, ft.ThemeMode.LIGHT)):
+        apply_theme(page, mode)
+        assert page.theme_mode == want
+    scheme = night_theme().color_scheme
+    assert scheme.primary == "#FF8A1F" and scheme.surface == "#101010" and scheme.on_surface == "#EDEDED"
+
+    sv = SettingsView(ctx)
+    sv._set_theme("dark")
+    assert db.get_settings()["theme"] == "dark" and ctx.is_dark and page.theme_mode == ft.ThemeMode.DARK
+    sv._set_theme("light")
+    assert not ctx.is_dark

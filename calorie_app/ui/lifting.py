@@ -12,7 +12,7 @@ from ..bodymap import H as _BH, W as _BW
 from ..figure_png import bodymap_png, step_png
 
 BODYMAP_RATIO = _BH / _BW
-from .common import ACCENT, AppContext, card, columns, hint, section_title
+from .common import ACCENT, ON_ACCENT, PAPER_TEXT, AppContext, card, columns, hint, section_title
 from .sets import SetsPanel, progress_overview, summary
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -57,7 +57,7 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None, on_s
                              bgcolor=ORANGE, width=24, height=24, border_radius=12, alignment=ft.Alignment.CENTER,
                              left=4, top=4),
             ]),
-            ft.Text(caption, size=12, width=240 * step_scale),
+            ft.Text(caption, size=12, width=240 * step_scale, color=PAPER_TEXT),
         ], spacing=4, tight=True), padding=6, border_radius=12, bgcolor=ft.Colors.WHITE,
             border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT)))
     chips = [_chip(e.equipment), _chip(e.level, LEVEL_COLOR.get(e.level)), _chip(e.mechanic),
@@ -66,7 +66,9 @@ def open_exercise(ctx: AppContext, e: lf.Exercise, sets: str | None = None, on_s
         ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
         ft.Container(panel.control, padding=12, border_radius=12, bgcolor=ft.Colors.with_opacity(0.05, ACCENT),
                      border=ft.Border.all(1, ft.Colors.with_opacity(0.3, ACCENT))),
-        ft.Image(src=bodymap_png(e.primary, e.secondary, 840), width=420, height=round(420 * BODYMAP_RATIO)),
+        ft.Container(ft.Image(src=bodymap_png(e.primary, e.secondary, 840), width=420,
+                              height=round(420 * BODYMAP_RATIO)), bgcolor=ft.Colors.WHITE, border_radius=12,
+                     padding=6),
         ft.Row([
             ft.Column([
                 ft.Row([ft.Container(width=12, height=12, bgcolor=ORANGE, border_radius=6),
@@ -260,9 +262,9 @@ class WeightsView:
             sel = i == self.day_index
             chips.append(ft.Container(
                 ft.Column([ft.Text(name, size=11, weight=ft.FontWeight.BOLD,
-                                   color=ft.Colors.WHITE if sel else None),
+                                   color=ON_ACCENT if sel else None),
                            ft.Text(label, size=10, max_lines=1,
-                                   color=ft.Colors.WHITE if sel else ft.Colors.ON_SURFACE_VARIANT)],
+                                   color=ON_ACCENT if sel else ft.Colors.ON_SURFACE_VARIANT)],
                           spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
                 width=62, padding=ft.Padding.symmetric(vertical=6), border_radius=10,
                 bgcolor=ACCENT if sel else (None if idx is None else ft.Colors.with_opacity(0.08, ACCENT)),

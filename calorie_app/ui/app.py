@@ -12,7 +12,7 @@ from .. import sources
 from ..config import PROJECT_ROOT
 from ..db import Database
 from .calendar_view import CalendarView
-from .common import ACCENT, AppContext
+from .common import AppContext, apply_theme
 from .fitness import FitnessView
 from .foods import FoodsView
 from .goals import GoalsView
@@ -142,7 +142,11 @@ class Shell:
         nav_index = self.index if self.index < len(NAV) else None
         self.content.content = self.views[self.index].control
 
-        chrome = [self._window_menu(),
+        dark = self.ctx.is_dark
+        chrome = [ft.IconButton(ft.Icons.LIGHT_MODE if dark else ft.Icons.DARK_MODE,
+                                tooltip="Day mode" if dark else "Night mode",
+                                on_click=lambda e: self.ctx.set_theme("light" if dark else "dark")),
+                  self._window_menu(),
                   ft.IconButton(ft.Icons.SETTINGS, tooltip="Settings, updates, report a bug",
                                 selected=self.index == len(NAV), on_click=lambda e: self.select(len(NAV)))]
         if not self.wide:  # narrow layout: the sidebar's support button lives in the header instead
@@ -256,16 +260,30 @@ async def main(page: ft.Page) -> None:
     page.title = "Sablja Fitness App"
     page.window.icon = str(PROJECT_ROOT / "assets" / "icon.ico")  # regenerate with tools/make_icon.py
     page.window.min_width, page.window.min_height = 380, 600
-    page.theme = ft.Theme(color_scheme_seed=ACCENT)
     page.padding = ft.Padding.symmetric(horizontal=12, vertical=8)
 
     db = Database()
     settings = db.get_settings()
-    page.theme_mode = ft.ThemeMode.LIGHT  # dark mode: maybe in v2
+    apply_theme(page, settings.get("theme", "light"))  # light / dark (night) / system
     file_picker = ft.FilePicker()
     page.services.append(file_picker)
     ctx = AppContext(page, db, file_picker)
     shell = Shell(page, ctx)
+    ctx.on_theme_changed = lambda: shell.build() if shell.views else None
+
+    def brightness_changed(e) -> None:  # 'Auto' theme: keep the header's sun/moon button + title bar right
+        if shell.views:
+            shell.build()
+            page.update()
+        ctx.sync_title_bar()
+    page.on_platform_brightness_change = brightness_changed
+
+    async def title_bar() -> None:  # the native window appears a moment after start
+        for _ in range(40):
+            if ctx.sync_title_bar():
+                return
+            await asyncio.sleep(0.5)
+    page.run_task(title_bar)
     shell.apply_window_mode(settings.get("window_mode", "normal"), first=True)
     page.update()
     page.on_resize = shell.on_resize

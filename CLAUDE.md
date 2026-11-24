@@ -1,7 +1,7 @@
 # Sablja Fitness App
 
 Windows desktop calorie counter + fitness guide. Python 3.14 + Flet 1.1 (Flutter UI) + SQLite. Desktop layout
-on wide windows, phone-style layout in Mini mode / narrow windows. Light theme only (dark mode -> maybe v2).
+on wide windows, phone-style layout in Mini mode / narrow windows. Light + Night theme (see Night mode below).
 AI features (Claude) were removed for 1.0 - the code lives on the local git branch `ai-v2` for a 2.0 release.
 
 ## Run / test
@@ -10,7 +10,7 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python main.py                       # start (first run loads seed/foods_seed.db, then setup wizard)
 .venv/Scripts/python tools/build_seed.py           # (re)build seed/foods_seed.db from data/raw - run before flet build
-.venv/Scripts/python -m pytest -q tests            # 59 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m pytest -q tests            # 60 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
@@ -180,6 +180,13 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   (hand=/ankle=, abend/kbend pick the elbow/knee side) rather than raw angles where a bar path matters.
   Sideways movements (raises, flys, pull-downs from behind) use view="front"/"back". After changing poses run
   tools/preview_figures.py and look at the sheets; test_fitness checks every joint stays on the canvas.
+- **Night mode (2026-11-24, user's choice: black + orange + white):** setting `theme` = light / dark / system
+  ("Auto"); moon/sun button in the header + Appearance card in Settings. `common.night_theme()` = near-black
+  #101010 (not pure #000 - halation), cards #1B1B1B, text #EDEDED, orange #FF8A1F with black on-orange text.
+  Colour rules so both themes work: `ACCENT` = `ft.Colors.PRIMARY` (teal light / orange night) - text on an ACCENT
+  background uses `ON_ACCENT`, never WHITE; prefer theme colours (ON_SURFACE, ERROR ...) over fixed ones; exercise
+  pictures + body map sit on white cards in both themes (captions `PAPER_TEXT`); calendar tiles have explicit text
+  colours. The native Windows title bar is darkened via DWM (`AppContext.sync_title_bar`). Check both themes by eye.
 - Window modes (settings.window_mode): mini 460×900, normal 1320×880, borderless (custom drag bar + window
   buttons), fullscreen (Esc exits); "always on top" toggle. Wide layout at page width >= 1000 px.
 
@@ -252,5 +259,7 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   above + "Reset my progress" in Settings.
 - v1.0.1 (2026-11-22): reminder notifications fixed (PowerShell quoting broke every toast) and shown as
   "Sablja Fitness App" with its icon; test button reports errors.
-- Next ideas: v2 = AI back + dark mode.
+- 2026-11-24: Night mode (dark theme, orange highlights).
+- v1.0.2 (2026-11-24): Night mode release.
+- Next ideas: v2 = AI back.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).
