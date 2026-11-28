@@ -19,11 +19,11 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .config import (APP_VERSION, DATA_DIR, DB_PATH, GITHUB_API, REPO_URL, UPDATE_ASSET,
-                     UPDATE_REGISTRY_KEY)
+from .config import (APP_VERSION, DATA_DIR, DB_PATH, ITCH_URL, REPO_URL, UPDATE_ASSET,
+                     UPDATE_REGISTRY_KEY, VERSION_URL)
 
 ISSUE_KINDS = ["Bug", "Feature request", "Food data problem"]
-_UA = {"User-Agent": f"SabljaFitnessApp/{APP_VERSION}", "Accept": "application/vnd.github+json"}
+_UA = {"User-Agent": f"SabljaFitnessApp/{APP_VERSION}", "Accept": "application/json"}
 
 
 def version_key(v: str) -> tuple[int, ...]:
@@ -56,16 +56,16 @@ def is_installed() -> bool:
 
 
 def fetch_latest_release() -> dict:
-    """Latest public release as {tag, page, notes, asset}. Blocking - run in a thread."""
-    r = httpx.get(GITHUB_API, headers=_UA, timeout=12, follow_redirects=True)
+    """Check public version.json (no private repo / binary exposed). Returns {tag, page, notes, asset}."""
+    r = httpx.get(VERSION_URL, headers=_UA, timeout=12, follow_redirects=True)
     r.raise_for_status()
     j = r.json()
-    asset = next((a for a in (j.get("assets") or [])
-                  if str(a.get("name") or "").lower() == UPDATE_ASSET.lower()), None)
-    return {"tag": str(j.get("tag_name") or "").strip(),
-            "page": j.get("html_url") or f"{REPO_URL}/releases/latest",
-            "notes": str(j.get("body") or "").strip()[:4000],
-            "asset": asset or {}}
+    ver = str(j.get("version") or j.get("tag_name") or "").strip()
+    tag = f"v{ver.lstrip('vV')}" if ver else ""
+    return {"tag": tag,
+            "page": str(j.get("url") or ITCH_URL).strip(),
+            "notes": str(j.get("notes") or j.get("body") or "").strip()[:4000],
+            "asset": {}}
 
 
 def download_installer(info: dict, progress=None) -> Path:
@@ -141,6 +141,12 @@ def diagnostics(db=None) -> str:
             lines.append(f"(db info unavailable: {e})")
     lines.append(f"Generated: {datetime.now():%Y-%m-%d %H:%M}")
     return "\n".join(lines)
+
+
+def format_report(kind: str, title: str, details: str, diag: str) -> str:
+    return (f"[{kind}] {title.strip() or 'Report'}\n\n"
+            f"{details.strip() or '(no details given)'}\n\n"
+            f"--- Diagnostics ---\n{diag}\n")
 
 
 def issue_url(kind: str, title: str, details: str, diag: str) -> str:

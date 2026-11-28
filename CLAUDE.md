@@ -236,8 +236,12 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 
 ## Release / packaging
 
-- Repo: github.com/sabljarevic0314/Sablja-Fitness-App (public). Licence = proprietary personal-use
+- Repo: github.com/sabljarevic0314/Sablja-Fitness-App (private). Licence = proprietary personal-use
   (same as Sablja Manga Reader). Donation links: `config.DONATE_LINKS` = Ko-fi https://ko-fi.com/sabljarevic (paid out to PayPal), heart button + Settings, README badge, .github/FUNDING.yml.
+- In-app update check: reads public `version.json` gist (`cc631a2e9fca2314ae47d752f7635a7a`, `config.VERSION_URL` —
+  no code/binaries) and opens `config.ITCH_URL` so buyers update via itch.io without exposing the private repo.
+  On each release, update the gist with `gh gist edit cc631a2e9fca2314ae47d752f7635a7a <version.json>`.
+  Bug reports copy formatted diagnostics to clipboard and open `config.ITCH_URL`.
 - Version lives in 3 places: `config.APP_VERSION`, `pyproject.toml`, `installer/setup.iss` - bump together.
 - Build: Developer Mode must be on (Flutter plugin symlinks). In Git Bash set `PYTHONUTF8=1` or flet's
   rich output crashes on cp1252: `PYTHONUTF8=1 .venv/Scripts/flet build windows --yes --no-rich-output`,

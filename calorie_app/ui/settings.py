@@ -11,7 +11,7 @@ import flet as ft
 from .. import data_io
 from .. import reminders as rem
 from .. import updates
-from ..config import APP_VERSION, DATA_DIR, DONATE_LINKS, REPO_URL
+from ..config import APP_VERSION, DATA_DIR, DONATE_LINKS, ITCH_URL
 from .common import ACCENT, ON_ACCENT, THEMES, AppContext, card, columns, hint, page_body, section_title
 
 
@@ -168,40 +168,39 @@ class SettingsView:
             ft.Row([ft.Text(f"Installed version: {APP_VERSION}", weight=ft.FontWeight.W_600),
                     ft.FilledButton("Check for updates", icon=ft.Icons.REFRESH,
                                     on_click=lambda e: self.ctx.page.run_task(self.check_updates, True)),
-                    ft.OutlinedButton("Release page", icon=ft.Icons.OPEN_IN_NEW,
-                                      on_click=lambda e: _open(f"{REPO_URL}/releases/latest"))],
+                    ft.OutlinedButton("itch.io page", icon=ft.Icons.OPEN_IN_NEW,
+                                      on_click=lambda e: _open(ITCH_URL))],
                    wrap=True, spacing=10, run_spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             self.upd_progress, self.upd_status, auto,
-            hint("Updates come from this project's GitHub releases. The installer replaces only the program "
-                 f"files - your food log, goals and photos stay in {DATA_DIR}, and the database is backed up "
-                 "before every update."),
+            hint("Checks whether a newer version is out and opens the itch.io page to download it. "
+                 f"Your food log, goals and photos stay safe in {DATA_DIR} across updates."),
         )
 
     def _report_card(self) -> ft.Container:
         return card(
             section_title("Report a bug / request a feature", ft.Icons.BUG_REPORT),
             self.kind, self.title, self.details,
-            ft.Row([ft.FilledButton("Open GitHub issue", icon=ft.Icons.OPEN_IN_NEW, on_click=self._report),
+            ft.Row([ft.FilledButton("Copy report & open itch.io", icon=ft.Icons.OPEN_IN_NEW, on_click=self._report),
                     self.report_status], wrap=True, spacing=10,
                    vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            hint("Opens a new issue on GitHub in your browser with your text and some technical details filled "
-                 "in (app version, Windows version, which food databases are imported - never your food log, "
-                 "weight or photos). You review it and press Submit; a free GitHub account is needed."),
+            hint("Copies your report and technical details (app version, Windows version, imported food "
+                 "databases - never your food log, weight or photos) to the clipboard and opens the itch.io "
+                 "page where you can paste it in the comments."),
             ft.ExpansionTile(title=ft.Text("Show the technical details", size=12),
                              controls=[ft.Text(updates.diagnostics(self.db), size=11, selectable=True)]),
         )
 
     def _support_card(self) -> ft.Container:
         links = [(label, url) for label, url in DONATE_LINKS if url]
-        buttons = [ft.FilledButton(f"Donate with {label}", icon=ft.Icons.FAVORITE, url=url,
+        buttons = [ft.FilledButton(f"Support on {label}", icon=ft.Icons.FAVORITE, url=url,
                                    style=ft.ButtonStyle(bgcolor=ft.Colors.PINK_400, color=ft.Colors.WHITE))
                    for label, url in links]
         return card(
             section_title("Support the app", ft.Icons.VOLUNTEER_ACTIVISM),
             ft.Text("Sablja Fitness App has no ads, no subscription and never sells your data. If it helps you, "
                     "a tip supports future updates."),
-            ft.Row(buttons, wrap=True, spacing=10) if buttons else hint("Donation links coming soon."),
-            ft.TextButton("Star the project on GitHub", icon=ft.Icons.STAR_OUTLINE, url=REPO_URL),
+            ft.Row(buttons, wrap=True, spacing=10) if buttons else hint("Support links coming soon."),
+            ft.TextButton("Sablja Fitness App on itch.io", icon=ft.Icons.OPEN_IN_NEW, url=ITCH_URL),
         )
 
     def _about_card(self) -> ft.Container:
@@ -211,7 +210,7 @@ class SettingsView:
             hint(f"Your data folder: {DATA_DIR}"),
             hint("Nutrient values come only from official food-composition tables; each food shows its source "
                  "and licence on the Foods page."),
-            ft.TextButton("Source code & licence", icon=ft.Icons.CODE, url=REPO_URL),
+            ft.TextButton("itch.io page", icon=ft.Icons.OPEN_IN_NEW, url=ITCH_URL),
         )
 
     # ---- reset progress -------------------------------------------------------------------
@@ -276,9 +275,11 @@ class SettingsView:
         if not (self.title.value or "").strip() and not (self.details.value or "").strip():
             self.report_status.value = "Add a short summary or describe what happened first."
         else:
-            _open(updates.issue_url(self.kind.value or "Bug", self.title.value or "", self.details.value or "",
-                                    updates.diagnostics(self.db)))
-            self.report_status.value = "Opened GitHub in your browser - review it and press Submit."
+            text = updates.format_report(self.kind.value or "Bug", self.title.value or "",
+                                         self.details.value or "", updates.diagnostics(self.db))
+            _copy_clipboard(text)
+            _open(ITCH_URL)
+            self.report_status.value = "Report copied to clipboard - paste it on the itch.io page."
         self.ctx.page.update()
 
     # ---- updates --------------------------------------------------------------------------
@@ -296,7 +297,7 @@ class SettingsView:
                 return
         self.busy = True
         if manual:
-            self._status("Checking GitHub ...")
+            self._status("Checking for updates ...")
         try:
             info = await asyncio.to_thread(updates.fetch_latest_release)
         except Exception as err:
@@ -338,10 +339,9 @@ class SettingsView:
             actions = [ft.TextButton("Later", on_click=later), ft.OutlinedButton("Release page", on_click=page_btn),
                        ft.FilledButton("Download & install", icon=ft.Icons.DOWNLOAD, on_click=install)]
         else:
-            note = ("This copy wasn't installed with the installer (e.g. running from source), so download the "
-                    "new version from the release page.")
+            note = "Download the new version from your itch.io library or update via the itch app."
             actions = [ft.TextButton("Later", on_click=later),
-                       ft.FilledButton("Open release page", on_click=page_btn)]
+                       ft.FilledButton("Open itch.io page", icon=ft.Icons.OPEN_IN_NEW, on_click=page_btn)]
         self.ctx.page.show_dialog(ft.AlertDialog(
             title=ft.Text(f"Version {tag.lstrip('vV')} is available"),
             content=ft.Column([
@@ -381,3 +381,12 @@ class SettingsView:
 
 def _open(url: str) -> None:
     webbrowser.open(url)
+
+
+def _copy_clipboard(text: str) -> None:
+    import subprocess
+    try:
+        subprocess.run(["clip"], input=text.encode("utf-16-le"), check=False,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        pass
