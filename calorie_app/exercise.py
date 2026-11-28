@@ -90,8 +90,9 @@ ACTIVITIES: list[Activity] = [
       levels=(("Moderate, some cardio", 4.3), ("Vigorous, minimal rest", 8.0))),
     L("crossfit", "CrossFit-style WOD", "Gym cardio", "FITNESS_CENTER", levels=(("General", 8.0),)),
     L("weights", "Weight training", "Gym cardio", "FITNESS_CENTER",
-      levels=(("Light / moderate effort", 3.5), ("Vigorous (heavy, short rest)", 6.0)),
-      aliases=("lifting", "strength", "gym")),
+      levels=(("Light / moderate effort", 3.5), ("Moderate / hypertrophy (standard gym)", 5.0),
+              ("Vigorous (heavy, short rest)", 6.0)),
+      default=1, aliases=("lifting", "strength", "gym")),
     L("bodyweight", "Calisthenics (push-ups, sit-ups, pull-ups)", "Gym cardio", "SPORTS_GYMNASTICS",
       levels=(("Light / moderate", 3.8), ("Vigorous", 8.0))),
     L("burpees", "Burpees / jumping jacks", "Gym cardio", "SPORTS_GYMNASTICS", levels=(("Vigorous", 8.0),)),
@@ -276,6 +277,32 @@ def kcal_burned(met: float, weight_kg: float, minutes: float) -> float:
 def net_kcal(met: float, weight_kg: float, minutes: float) -> float:
     """kcal on top of resting - used when exercise is added to the daily budget."""
     return max(0.0, met - 1) * weight_kg * minutes / 60
+
+
+def lifting_session_estimate(sets_rows, weight_kg: float, compound_keys: set[str] | None = None) -> dict:
+    """Estimate duration and energy burned for logged lifting sets (Compendium 2024 resistance METs).
+    Each set averages ~2.5 min (work + rest), plus 5 min warm-up for multi-set sessions."""
+    n = len(sets_rows)
+    if n == 0 or weight_kg <= 0:
+        return {"sets": 0, "minutes": 0, "met": 0.0, "level": 0, "kcal": 0.0, "net_kcal": 0.0}
+    minutes = max(5, int(round(((5 if n >= 3 else 0) + n * 2.5) / 5) * 5))
+    compound = sum(1 for r in sets_rows if compound_keys and r["exercise_key"] in compound_keys)
+    weighted = sum(1 for r in sets_rows if (r["weight_kg"] or 0) > 0)
+    comp_ratio = compound / n
+    if n >= 16 and comp_ratio >= 0.5 and weighted / n >= 0.5:
+        level, met = 2, 6.0
+    elif comp_ratio >= 0.3 or weighted / n >= 0.4:
+        level, met = 1, 5.0
+    else:
+        level, met = 0, 3.5
+    return {
+        "sets": n,
+        "minutes": minutes,
+        "met": met,
+        "level": level,
+        "kcal": round(kcal_burned(met, weight_kg, minutes)),
+        "net_kcal": round(net_kcal(met, weight_kg, minutes)),
+    }
 
 
 def search(text: str, category: str | None = None) -> list[Activity]:

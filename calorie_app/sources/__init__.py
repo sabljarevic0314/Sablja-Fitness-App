@@ -249,6 +249,12 @@ def download(src: Source, progress: ProgressFn = print, attempts: int = 3) -> li
                     break
                 except (OSError, urllib.error.URLError) as err:
                     tmp.unlink(missing_ok=True)
+                    code = getattr(err, "code", None)
+                    if code in (401, 403, 404):
+                        raise ConnectionError(
+                            f"Download link returned HTTP {code} (link or token may have expired). "
+                            f"Check {src.homepage} or keep the bundled version."
+                        ) from err
                     if attempt == attempts:
                         host = urllib.parse.urlparse(url).netloc
                         raise ConnectionError(f"{host} refused the download ({err}). The server may be blocking "

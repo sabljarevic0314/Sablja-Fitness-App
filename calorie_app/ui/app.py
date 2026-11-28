@@ -299,9 +299,13 @@ async def main(page: ft.Page) -> None:
                            alignment=ft.MainAxisAlignment.CENTER, expand=True))
         page.update()
 
+        loop = asyncio.get_running_loop()
+
         def progress(msg: str) -> None:
-            status.value = msg
-            page.update()
+            def apply() -> None:
+                status.value = msg
+                page.update()
+            loop.call_soon_threadsafe(apply)
 
         try:
             await asyncio.to_thread(sources.ensure_seeded, db, progress)

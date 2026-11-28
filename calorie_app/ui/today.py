@@ -21,6 +21,9 @@ class TodayView:
         self.date_label = ft.Text(size=18, weight=ft.FontWeight.W_600)
         self.today_btn = ft.TextButton("Today", icon=ft.Icons.TODAY, on_click=lambda e: self.go_to(date.today()),
                                        visible=False)
+        self.copy_day_btn = ft.TextButton("Copy previous day", icon=ft.Icons.CONTENT_COPY,
+                                          tooltip="Copy all meals from the previous day",
+                                          on_click=lambda e: self._copy_prev_day())
         self.body = ft.Column(spacing=12)
         self.control = page_body(ft.Column([
             ft.Row(
@@ -29,8 +32,8 @@ class TodayView:
                               on_click=lambda e: pick_date(self.ctx, self.day, self.go_to), tooltip="Choose a day",
                               padding=ft.Padding.symmetric(horizontal=8, vertical=4), border_radius=8, ink=True),
                  ft.IconButton(ft.Icons.CHEVRON_RIGHT, on_click=lambda e: self.shift(1)),
-                 self.today_btn],
-                alignment=ft.MainAxisAlignment.CENTER,
+                 self.today_btn, self.copy_day_btn],
+                alignment=ft.MainAxisAlignment.CENTER, wrap=True,
             ),
             self.body,
         ], spacing=4))
@@ -127,6 +130,28 @@ class TodayView:
         self.ctx.toast(f"Copied {n} item(s) from the previous day" if n else "Nothing logged there the previous day")
         if n:
             self._changed()
+
+    def _copy_prev_day(self) -> None:
+        prev = self.day - timedelta(days=1)
+        prev_entries = self.ctx.db.entries_for_day(prev)
+        if not prev_entries:
+            self.ctx.toast("Nothing logged on the previous day")
+            return
+        cur_entries = self.ctx.db.entries_for_day(self.day)
+
+        def do_copy():
+            n = self.ctx.db.copy_day(prev, self.day)
+            self.ctx.toast(f"Copied {n} item(s) from {prev.strftime('%a %d %b')}")
+            if n:
+                self._changed()
+
+        if cur_entries:
+            from .common import confirm
+            confirm(self.ctx, "Copy previous day?",
+                    f"Add all {len(prev_entries)} item(s) from {prev.strftime('%a %d %b')} to this day?",
+                    do_copy, yes_label="Copy")
+        else:
+            do_copy()
 
     def _edit_entry(self, entry) -> None:
         if entry["grams"] == 0:  # quick-add row

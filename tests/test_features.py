@@ -213,3 +213,38 @@ def test_background_download_loop(db, monkeypatch):
     asyncio.run(app_mod.download_missing_sources(ctx, shell))
     assert set(calls) == {s.key for s in sources.SOURCES if s.downloadable}
     assert ctx.import_status == ""
+
+
+# ---- adaptive TDEE, lifting calories, progression, copy_day ------------------------------
+def test_adaptive_tdee():
+    from calorie_app.nutrition import adaptive_tdee
+    assert adaptive_tdee({}, [], 0.0, "male") is None
+    # 21 days eating 2000 kcal/day while dropping ~1.5 kg (~0.5 kg/week) -> real TDEE ~ 2550 kcal
+    totals = {(TODAY - timedelta(days=i)).isoformat(): {"kcal": 2000.0} for i in range(21)}
+    weights = [((TODAY - timedelta(days=20 - i)).isoformat(), 80.0 - 0.075 * i) for i in range(21)]
+    res = adaptive_tdee(totals, weights, rate_kg_per_week=-0.5, sex="male")
+    assert res is not None
+    assert 2300 <= res["tdee"] <= 2750
+    assert res["suggested_kcal"] < res["tdee"]
+    assert res["logged_days"] == 21
+
+
+def test_lifting_calories_and_progression(db):
+    from calorie_app.ui.sets import progression_suggestion
+    assert ex.lifting_session_estimate([], 80)["kcal"] == 0
+    rows = [{"exercise_key": "bench_press", "weight_kg": 60.0, "reps": 10} for _ in range(12)]
+    est = ex.lifting_session_estimate(rows, 80, {"bench_press"})
+    assert est["sets"] == 12 and est["minutes"] == 35 and est["met"] == 5.0
+    assert est["kcal"] == round(5.0 * 80 * 35 / 60)
+    assert est["net_kcal"] == round(4.0 * 80 * 35 / 60)
+    prog = progression_suggestion(rows[:3], "3 × 8-10", "Barbell", False)
+    assert prog is not None and prog[0] == 62.5
+    assert progression_suggestion([{"weight_kg": 60.0, "reps": 8}], "3 × 8-10", "Barbell", False) is None
+
+
+def test_copy_day(db):
+    y = TODAY - timedelta(days=1)
+    db.add_quick(y, "breakfast", 400, label="Eggs")
+    db.add_quick(y, "dinner", 700, label="Steak")
+    assert db.copy_day(y, TODAY) == 2
+    assert len(db.entries_for_day(TODAY)) == 2

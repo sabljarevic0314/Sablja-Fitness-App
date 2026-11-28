@@ -168,3 +168,45 @@ def eta_to_goal(current_kg: float, goal_kg: float, rate_kg_per_week: float | Non
         return None  # moving the wrong way (or already there)
     weeks = remaining / rate_kg_per_week
     return date.today() + timedelta(days=round(weeks * 7))
+
+
+def adaptive_tdee(totals: dict[str, dict[str, float]], weights: list[tuple[str, float]],
+                  rate_kg_per_week: float = 0.0, sex: str = "male", days: int = 28) -> dict | None:
+    """MacroFactor-style adaptive TDEE from actual logged intake vs. EMA weight trend.
+    Needs at least 10 days between first & last weigh-in in the window, >=3 weigh-ins, and >=7 logged food days.
+    Returns None when data is insufficient or outside plausible bounds (1000-6000 kcal)."""
+    trend = weight_trend(weights)
+    if len(trend) < 3:
+        return None
+    end_day = date.fromisoformat(trend[-1][0])
+    start_bound = end_day - timedelta(days=days)
+    win = [t for t in trend if date.fromisoformat(t[0]) >= start_bound]
+    if len(win) < 3:
+        return None
+    d0, d1 = date.fromisoformat(win[0][0]), date.fromisoformat(win[-1][0])
+    span = (d1 - d0).days
+    if span < 10:
+        return None
+    logged = [v["kcal"] for iso, v in totals.items()
+              if d0 <= date.fromisoformat(iso) <= d1 and (v.get("kcal") or 0) >= 500]
+    if len(logged) < 7:
+        return None
+    avg_kcal = sum(logged) / len(logged)
+    delta_kg = win[-1][2] - win[0][2]
+    est_tdee = avg_kcal - (delta_kg * KCAL_PER_KG_FAT / span)
+    if not 1000 <= est_tdee <= 6000:
+        return None
+    rate = max(-MAX_RATE_KG_PER_WEEK, min(MAX_RATE_KG_PER_WEEK, rate_kg_per_week))
+    floor = MIN_KCAL.get(sex, 1200)
+    raw_target = est_tdee + rate * KCAL_PER_KG_FAT / 7
+    suggested = max(floor, round(raw_target / 10) * 10)
+    return {
+        "tdee": round(est_tdee),
+        "suggested_kcal": int(suggested),
+        "floored": raw_target < floor,
+        "avg_kcal": round(avg_kcal),
+        "weekly_kg": round(delta_kg / span * 7, 2),
+        "span_days": span,
+        "logged_days": len(logged),
+        "weigh_ins": len(win),
+    }

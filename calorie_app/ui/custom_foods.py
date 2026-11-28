@@ -137,7 +137,12 @@ class RecipeDialog:
             title=ft.Text("Edit recipe" if food else "New recipe"),
             content=ft.Container(ft.Column([
                 self.name,
-                ft.Row([self.servings, self.cooked], wrap=True),
+                ft.Row([self.servings, self.cooked,
+                        ft.OutlinedButton("0.5×", tooltip="Halve all ingredients",
+                                          on_click=lambda e: self._scale_all(0.5)),
+                        ft.OutlinedButton("2×", tooltip="Double all ingredients (meal prep)",
+                                          on_click=lambda e: self._scale_all(2.0))], wrap=True,
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 hint("Cooked weight: weigh the finished dish if you can - cooking changes water content. "
                      "Leave empty to use the sum of the ingredients."),
                 self.search, self.results,
@@ -189,6 +194,19 @@ class RecipeDialog:
             ]))
         self.ingredients.controls = rows or [hint("No ingredients yet - search above.")]
         self._recalc()
+
+    def _scale_all(self, factor: float) -> None:
+        if not self.items:
+            return
+        for item in self.items:
+            item[1] = round(item[1] * factor, 1)
+        s = num(self.servings.value, 1) or 1
+        self.servings.value = f"{round(s * factor, 1):g}"
+        c = num(self.cooked.value)
+        if c:
+            self.cooked.value = f"{round(c * factor, 1):g}"
+        self._render_items()
+        self.ctx.page.update()
 
     def _recalc(self) -> None:
         raw = sum(g for _, g in self.items)

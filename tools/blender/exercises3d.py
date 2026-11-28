@@ -149,7 +149,7 @@ def _bench_press(top_h, low_h, grip=0.29, elbow_out=0.6, low_x=0.06):
             supine_bench(P)
             sh = P.L("shoulderL")
             h = lerp(top_h, low_h, t)
-            P.arms((sh.x + low_x * t - 0.02, grip, sh.z + h), elbow=(0.1, elbow_out, -1), palm=(1, 0, 0.15))
+            P.arms((sh.x + 0.10 + low_x * t, grip, sh.z + h), elbow=(0.1, elbow_out, -1), palm=(1, 0, 0.15))
             E.bench(-0.85, 0.3, TOP)
             E.rack(-0.66, half=0.56, hooks=(1.03,))
             bar(P, E)
@@ -176,7 +176,7 @@ def _():
             incline(P, E, 35)
             sh = P.L("shoulderL")
             up = unit((sin(rad(35)) * 0.4, 0, 1))
-            g = add((sh.x + 0.05, 0.29, sh.z), up, lerp(0.53, 0.12, t))
+            g = add((sh.x + 0.12, 0.29, sh.z), up, lerp(0.53, 0.12, t))
             P.arms(g, elbow=(0.2, 0.6, -1), palm=(1, 0, 0.4))
             E.rack(-0.55, half=0.56, hooks=(1.45,))
             bar(P, E)
@@ -193,7 +193,7 @@ def _():
             P.pose(pelvis=(0.05, 0, 0.62), pitch=-(90 + deg))
             P.legs((0.45, 0.12, 0.52), knee=(0.2, 0.15, 1), foot="free", ankle_deg=-10)
             sh = P.L("shoulderL")
-            g = (sh.x + 0.05 * t, 0.29, sh.z + lerp(0.53, 0.1, t))
+            g = (sh.x + 0.12 + 0.06 * t, 0.29, sh.z + lerp(0.53, 0.1, t))
             P.arms(g, elbow=(0.1, 0.6, -1), palm=(1, 0, 0.1))
             a = rad(deg)
             # decline pad from the head end (low) up to the hips, then the leg-hook post
@@ -258,13 +258,13 @@ def _():
     return [make(0), make(0.55), make(1)]
 
 
-@scene("cable_crossover", az=58, el=8)
+@scene("cable_crossover", az=78, el=8)
 def _():
     def make(t):
         def f(P, E):
             P.pose(pelvis=(0.0, 0, 0.91), pitch=14, neck=-8)
             P.leg("L", (0.22, 0.13, ANK), knee=(1, 0.1, 0), toe=(1, 0.12, 0))
-            P.leg("R", (-0.3, -0.13, ANK + 0.03), knee=(1, -0.05, -0.2), foot="free", ankle_deg=-35)
+            P.leg("R", (-0.28, -0.13, ANK), knee=(1, -0.05, 0), toe=(1, -0.1, 0))
             a = rad(lerp(68, 5, t))                    # angle of the arm out from the midline
             sh = P.L("shoulderL")
             r = 0.56
@@ -347,7 +347,7 @@ def _():
             shz = lerp(0.55, 0.22, t)
             phi = body_line(P, ankle, shz)
             sh = P.L("shoulderL")
-            P.arms((sh.x + 0.02, 0.28, 0.012), elbow=(-0.8, 0.6, 0.3), palm=(0, 0, -1), hand="flat",
+            P.arms((sh.x + 0.02, 0.28, 0.042), elbow=(-0.8, 0.6, 0.3), palm=(0, 0, -1), hand="flat",
                    fingers_dir=(1, 0.15, 0))
             toes_down(P, ankle, phi)
             E.mat(-1.0, 0.6)
@@ -363,7 +363,7 @@ def _():
             shz = lerp(0.6, 0.24, t)
             phi = body_line(P, ankle, shz)
             sh = P.L("shoulderL")
-            P.arms((sh.x + 0.1, 0.05, 0.012), elbow=(-1, 0.25, 0.1), palm=(0, 0, -1), hand="flat",
+            P.arms((sh.x + 0.1, 0.05, 0.042), elbow=(-1, 0.25, 0.1), palm=(0, 0, -1), hand="flat",
                    fingers_dir=(0.7, -0.7, 0))
             toes_down(P, ankle, phi)
             E.mat(-1.0, 0.6)
@@ -500,17 +500,19 @@ def _():
         def f(P, E):
             seat = 0.3
             P.pose(pelvis=(0, 0, seat + 0.1), pitch=lerp(32, -4, min(1, t * 1.6)), thoracic=-5 * t)
-            P.legs((0.66, 0.13, 0.2), knee=(0.2, 0.1, 1), foot=((0.35, 0.05, 1), (-1, 0, 0.35)))
+            P.legs((0.70, 0.13, 0.26), knee=(0.2, 0.1, 1), foot=((0.35, 0.05, 1), (-1, 0, 0.35)))
             sh = P.L("shoulderL")
             g = (lerp(sh.x + 0.56, 0.32, t), 0.07, lerp(sh.z - 0.12, 0.72, t))
             P.arms(g, elbow=(-0.6, 0.35, -0.8), palm=(0, -1, 0))
             att = E.v_handle(tuple(P.g("L")), tuple(P.g("R")), (1, 0, -0.1))
-            E.slab((-0.35, 0, seat - 0.04), (1.0, 0, seat - 0.04), 0.3, 0.08, mat="pad")
-            for x in (-0.25, 0.6):
+            E.slab((-0.35, 0, seat - 0.04), (0.62, 0, seat - 0.04), 0.3, 0.08, mat="pad")
+            for x in (-0.25, 0.52):
                 E.cyl((x, 0, 0.04), (x, 0, seat - 0.08), 0.03, "frame")
                 E.box((x, 0, 0.025), (0.08, 0.4, 0.05), "frame")
-            E.slab((0.8, 0, 0.08), (0.82, 0, 0.42), 0.42, 0.04, up=(-1, 0, 0.3), mat="frame")
-            pul = (1.05, 0, 0.42)
+            E.box((0.92, 0, 0.035), (0.86, 0.08, 0.05), "frame")
+            E.slab((0.80, 0, 0.10), (0.84, 0, 0.44), 0.42, 0.04, up=(-1, 0, 0.3), mat="frame")
+            pul = (1.16, 0, 0.42)
+            E.box((1.24, 0, 0.42), (0.20, 0.08, 0.14), "frame")
             E.disc(pul, (0, 1, 0), 0.05, 0.03, "steel")
             E.stack_tower(1.35, 0, 1.6, facing=(-1, 0, 0))
             E.cable(pul, att)
@@ -1151,7 +1153,7 @@ def _():
         def f(P, E):
             P.pose(pelvis=(0, 0, 0.9), pitch=24)
             P.leg("L", (0.3, 0.13, ANK), knee=(1, 0.1, 0), toe=(1, 0.12, 0))
-            P.leg("R", (-0.32, -0.13, ANK + 0.03), knee=(1, -0.05, -0.2), foot="free", ankle_deg=-35)
+            P.leg("R", (-0.28, -0.13, ANK), knee=(1, -0.05, 0), toe=(1, -0.1, 0))
             ed = unit((0.62, 0, 0.78))
             for s, sg in (("L", 1), ("R", -1)):
                 sh = P.L("shoulder" + s)

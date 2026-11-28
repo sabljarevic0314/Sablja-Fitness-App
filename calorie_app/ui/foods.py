@@ -218,10 +218,13 @@ class FoodsView:
     # ---- official sources -----------------------------------------------------------------
     async def _import_source(self, key: str, paths: list[Path] | None = None) -> None:
         src = sources.BY_KEY[key]
+        loop = asyncio.get_running_loop()
 
         def progress(msg: str) -> None:
-            self.status.value = msg
-            self.ctx.page.update()
+            def apply() -> None:
+                self.status.value = msg
+                self.ctx.page.update()
+            loop.call_soon_threadsafe(apply)
 
         def job():
             return sources.import_source(self.ctx.db, key, paths, progress=progress)

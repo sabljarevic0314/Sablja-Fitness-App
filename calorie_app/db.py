@@ -553,6 +553,18 @@ class Database:
             )
             return cur.rowcount
 
+    def copy_day(self, from_day: date | str, to_day: date | str) -> int:
+        """Copy all meal entries from `from_day` to `to_day`."""
+        with self._lock, self.conn:
+            cur = self.conn.execute(
+                """INSERT INTO log_entries(day, meal, food_id, food_name, grams, kcal, protein, carbs,
+                                           fat, via_ai, created_at)
+                   SELECT ?, meal, food_id, food_name, grams, kcal, protein, carbs, fat, 0, ?
+                   FROM log_entries WHERE day = ?""",
+                (_iso(to_day), datetime.now().isoformat(timespec="seconds"), _iso(from_day)),
+            )
+            return cur.rowcount
+
     def daily_totals(self, start: date | str, end: date | str) -> dict[str, dict[str, float]]:
         """{iso_day: {kcal, protein, carbs, fat, entries}} for days with at least one entry."""
         rows = self.query(
@@ -649,6 +661,9 @@ class Database:
             return self.query("SELECT * FROM workout_sets WHERE exercise_key = ? AND day = ? ORDER BY set_no",
                               (exercise_key, _iso(day)))
         return self.query("SELECT * FROM workout_sets WHERE exercise_key = ? ORDER BY day, set_no", (exercise_key,))
+
+    def sets_for_day(self, day: date | str) -> list[sqlite3.Row]:
+        return self.query("SELECT * FROM workout_sets WHERE day = ? ORDER BY id", (_iso(day),))
 
     def last_session(self, exercise_key: str, before: date | str | None = None) -> tuple[str | None, list]:
         """(day, sets) of the most recent session of an exercise (optionally strictly before a day)."""
