@@ -337,6 +337,29 @@ def import_source(db: Database, key: str, paths: list[Path] | None = None, progr
     return write(db, src, parser.parse([Path(p) for p in paths], progress), progress)
 
 
+class _SeedCopy:
+    """Work on a temporary copy of the seed database. The installed seed may sit in a folder the user can't
+    write to (C:/Program Files) and older seeds are in WAL mode, which SQLite can't open read-only there
+    ("unable to open database file" - crashed v1.1.0). A 14 MB copy takes a fraction of a second."""
+
+    def __init__(self, seed: Path):
+        self.seed = Path(seed)
+
+    def __enter__(self) -> Path:
+        import shutil
+        import tempfile
+
+        self._dir = tempfile.mkdtemp(prefix="sablja_seed_")
+        path = Path(self._dir) / "seed.db"
+        shutil.copyfile(self.seed, path)
+        return path
+
+    def __exit__(self, *exc) -> None:
+        import shutil
+
+        shutil.rmtree(self._dir, ignore_errors=True)
+
+
 def load_seed(db: Database, seed: Path, progress: ProgressFn = print, labels: list[str] | None = None) -> int:
     """Copy foods + portions from the seed database shipped with the app (openly licensed sources,
     pre-imported at build time by tools/build_seed.py). Takes a few seconds, works offline.
@@ -344,8 +367,8 @@ def load_seed(db: Database, seed: Path, progress: ProgressFn = print, labels: li
     progress("Setting up the food databases ...")
     cols = "source, source_code, fdc_id, name, category, kcal, protein, carbs, fat, fiber, sugar, sodium, brand"
     only = f"WHERE source IN ({','.join('?' * len(labels))})" if labels else ""
-    with db._lock:
-        db.conn.execute("ATTACH DATABASE ? AS seed", (str(seed),))
+    with _SeedCopy(seed) as copy, db._lock:
+        db.conn.execute("ATTACH DATABASE ? AS seed", (str(copy),))
         try:
             with db.conn:
                 db.conn.execute(f"INSERT OR IGNORE INTO foods({cols}) SELECT {cols} FROM seed.foods {only}",
@@ -389,11 +412,12 @@ def sync_seed(db: Database, seed: Path | None = None) -> list[str]:
     seed = seed or SEED_PATH
     if not seed.exists() or db.food_count() == 0:
         return []
-    con = sqlite3.connect(f"file:{seed}?mode=ro", uri=True)
-    try:
-        in_seed = [r[0] for r in con.execute("SELECT DISTINCT source FROM foods")]
-    finally:
-        con.close()
+    with _SeedCopy(seed) as copy:
+        con = sqlite3.connect(copy)
+        try:
+            in_seed = [r[0] for r in con.execute("SELECT DISTINCT source FROM foods")]
+        finally:
+            con.close()
     have = dict(db.foods_by_source())
     missing = [s for s in in_seed if s in BY_LABEL and not have.get(s)]
     if missing:
