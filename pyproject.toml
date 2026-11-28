@@ -1,6 +1,6 @@
 [project]
 name = "sablja-fitness-app"
-version = "1.1.0"
+version = "1.1.1"
 description = "Free Windows calorie counter and fitness guide built on official food-composition databases"
 readme = "README.md"
 requires-python = ">=3.12"

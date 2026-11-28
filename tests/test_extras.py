@@ -1,4 +1,5 @@
 """Saved meals, lifting sets + progress, reminders, bundled seed database, today's date picker."""
+import sys
 from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -227,3 +228,27 @@ def test_sync_seed_adds_new_databases_on_upgrade(db, tmp_path):
     assert db.food_count() == 2  # oats not duplicated
     assert sources.sync_seed(db, tmp_path / "seed.db") == []
     assert len(db.portions_for(roll.id)) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses icacls to deny file creation")
+def test_seed_readable_from_write_protected_folder(db, tmp_path):
+    """v1.1.0 crashed on start when installed to C:/Program Files: the WAL-mode seed couldn't be opened where
+    SQLite may not create its -shm file. The seed must be read from a temporary copy."""
+    import getpass
+    import subprocess
+
+    folder = tmp_path / "Program Files"
+    folder.mkdir()
+    seed = Database(folder / "seed.db")  # Database() switches to WAL, like the shipped v1.1.0 seed
+    seed.execute("INSERT INTO foods(name, source, source_code, kcal, protein, carbs, fat) "
+                 "VALUES ('Rye roll', 'BLS (Germany)', 'B1', 250, 8, 45, 2)")
+    seed.close()
+    user = getpass.getuser()
+    subprocess.run(["icacls", str(folder), "/deny", f"{user}:(WD,AD)"], check=True, capture_output=True)
+    try:
+        assert sources.sync_seed(db, folder / "seed.db") == ["BLS (Germany)"]
+        fresh = Database(tmp_path / "fresh.db")
+        assert sources.load_seed(fresh, folder / "seed.db", lambda m: None) == 1
+        fresh.close()
+    finally:
+        subprocess.run(["icacls", str(folder), "/remove:d", user], capture_output=True)

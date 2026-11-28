@@ -310,10 +310,13 @@ async def main(page: ft.Page) -> None:
         page.controls.clear()
 
     page.run_task(reminder_loop, ctx)
-    await asyncio.to_thread(sources.purge_removed_sources, db)  # FAO tables of older versions (non-commercial)
-    added = await asyncio.to_thread(sources.sync_seed, db)  # databases new in this version, from the installer
-    if added:
-        ctx.toast(f"Added {len(added)} new food database(s): {', '.join(added)}")
+    try:  # housekeeping must never stop the app from opening
+        await asyncio.to_thread(sources.purge_removed_sources, db)  # FAO tables of older versions (non-commercial)
+        added = await asyncio.to_thread(sources.sync_seed, db)  # databases new in this version, from the installer
+        if added:
+            ctx.toast(f"Added {len(added)} new food database(s): {', '.join(added)}")
+    except Exception as err:
+        ctx.toast(f"Couldn't add the new food databases ({err}). Your data is fine.", error=True)
     page.run_task(download_missing_sources, ctx, shell)  # anything not in the seed, in the background
     if settings.get("onboarded") != "1":
         page.add(OnboardingView(ctx, shell.after_setup).control)

@@ -45,6 +45,9 @@ def main() -> int:
     con = sqlite3.connect(tmp)
     # keep only what the app copies: foods + portions (drop logs, settings, ... tables' empty pages)
     con.execute("VACUUM")
+    # Rollback journal, not WAL: a WAL database can't even be read where SQLite may not create the -shm file
+    # (an all-users install in C:/Program Files) - that crashed v1.1.0 on start.
+    con.execute("PRAGMA journal_mode = DELETE")
     con.close()
     tmp.replace(SEED_PATH)
     print(f"\n{SEED_PATH} - {total:,} foods, {SEED_PATH.stat().st_size / 1e6:.1f} MB")

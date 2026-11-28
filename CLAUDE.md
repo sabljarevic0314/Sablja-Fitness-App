@@ -285,5 +285,10 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
 - v1.1.0 (2026-11-28): 'My own food' (name + kcal, rest optional), boot screen with first-start explanation,
   FAO tables removed (app is sold), 6 new databases (BLS, Swiss, Norway, Sweden, Denmark, AUSNUT) bundled;
   `sources.sync_seed()` adds new seed databases to existing installs on start.
+- v1.1.1 (2026-11-28): fix v1.1.0 crash on start for all-users installs (C:/Program Files): the WAL-mode seed
+  couldn't be opened where SQLite may not create -shm. Seed is now built with journal_mode=DELETE and always
+  read from a temp copy (`sources._SeedCopy`); startup housekeeping can only toast, never crash.
+  Release check: install silently to a write-denied dir (icacls /deny) and inspect app.db - 'process alive'
+  proves nothing (Flet's error screen keeps it running).
 - Next ideas: v2 = AI back.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).
