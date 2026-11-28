@@ -130,7 +130,8 @@ def test_load_seed(tmp_path, monkeypatch):
     f = db.search_foods("banana")[0]
     assert f.source == "USDA SR Legacy" and db.query("SELECT grams FROM portions WHERE food_id = ?", (f.id,))[0][0] == 118
     assert all(s.redistributable for s in sources.SOURCES if s.key in ("usda_sr", "cnf", "ciqual", "taiwan"))
-    assert not any(s.redistributable for s in sources.SOURCES if s.key in ("smiling", "bangladesh", "wafct"))
+    assert all(s.redistributable for s in sources.SOURCES)  # no non-commercial licences (the app is sold)
+    assert not set(sources.REMOVED_SOURCES) & set(sources.BY_KEY)
     db.close()
 
 
@@ -190,3 +191,39 @@ def test_reset_dialog_builds(db):
     sv = SettingsView(ctx)
     sv._ask_reset()
     assert ctx.page.show_dialog.called
+
+
+def test_purge_removed_fao_sources(db, tmp_path, monkeypatch):
+    """Older versions downloaded the FAO tables (non-commercial); they are removed on start, history stays."""
+    monkeypatch.setattr(sources, "RAW_DIR", tmp_path / "raw")
+    (tmp_path / "raw" / "wafct").mkdir(parents=True)
+    db.execute("INSERT INTO foods(name, source, source_code, kcal, protein, carbs, fat) "
+               "VALUES ('Fufu', 'FAO/INFOODS West Africa', 'x1', 150, 1, 35, 0.2)")
+    fufu = db.search_foods("fufu", 1)[0]
+    db.add_entry(TODAY, "lunch", fufu, 200)
+    db.set_source_enabled("FAO/INFOODS West Africa", False)
+    before = db.food_count()
+    assert sources.purge_removed_sources(db) == 1
+    assert db.food_count() == before - 1 and not db.search_foods("fufu", 1)
+    assert "FAO/INFOODS West Africa" not in db.disabled_sources()
+    assert db.query("SELECT kcal FROM log_entries WHERE food_id IS NULL")[0][0] == 300  # snapshot kept
+    assert not (tmp_path / "raw" / "wafct").exists()
+    assert sources.purge_removed_sources(db) == 0
+
+
+def test_sync_seed_adds_new_databases_on_upgrade(db, tmp_path):
+    """An update ships new databases in the seed: existing installs get them from it (not by downloading)."""
+    seed = Database(tmp_path / "seed.db")
+    seed.execute("INSERT INTO foods(name, source, source_code, kcal, protein, carbs, fat) "
+                 "VALUES ('Oats', 'USDA SR Legacy', '1', 380, 13, 67, 7)")
+    seed.execute("INSERT INTO foods(name, source, source_code, kcal, protein, carbs, fat) "
+                 "VALUES ('Rye roll', 'BLS (Germany)', 'B1', 250, 8, 45, 2)")
+    rid = seed.search_foods("rye roll")[0].id
+    seed.execute("INSERT INTO portions(food_id, label, grams) VALUES (?, '1 roll', 60)", (rid,))
+    seed.close()
+    assert sources.sync_seed(db, tmp_path / "seed.db") == ["BLS (Germany)"]
+    roll = db.search_foods("rye roll")[0]
+    assert roll.source == "BLS (Germany)" and db.portions_for(roll.id) == [("1 roll", 60)]
+    assert db.food_count() == 2  # oats not duplicated
+    assert sources.sync_seed(db, tmp_path / "seed.db") == []
+    assert len(db.portions_for(roll.id)) == 1

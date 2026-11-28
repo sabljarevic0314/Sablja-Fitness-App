@@ -189,6 +189,33 @@ def test_insights_and_suggestions(db):
     assert insights.what_can_i_eat(db, 20, 10) == []
 
 
+def test_own_food_dialog(db):
+    """Own food: name + calories are enough; per serving without a weight keeps the typed values."""
+    from calorie_app.ui.common import AppContext
+    from calorie_app.ui.custom_foods import LabelFoodDialog
+    saved = []
+    ctx = AppContext(MagicMock(), db, MagicMock())
+    d = LabelFoodDialog(ctx, saved.append)
+    d.name.value, d.energy.value = "Grandma's pita", "1200"
+    d.basis.selected = ["serving"]
+    d._save(None)
+    f = db.get_food(saved[0])
+    assert (f.kcal, f.protein, f.carbs, f.fat) == (1200, 0, 0, 0)
+    assert db.portions_for(f.id) == [("1 serving", 100)]
+
+    d = LabelFoodDialog(ctx, saved.append)
+    d.name.value, d.energy.value, d.protein.value = "Shake", "250", "40"
+    d.basis.selected, d.serving.value = ["serving"], "500"
+    d._save(None)
+    f = db.get_food(saved[1])
+    assert f.kcal == 50 and f.protein == 8 and f.sugar is None
+
+    d = LabelFoodDialog(ctx, saved.append)
+    d.name.value = "No calories"
+    d._save(None)
+    assert len(saved) == 2 and "required" in d.error.value
+
+
 # ---- views ------------------------------------------------------------------------------
 @pytest.mark.parametrize("width", [460, 1400])
 def test_views_construct(db, width):

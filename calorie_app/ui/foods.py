@@ -92,7 +92,7 @@ class FoodsView:
         rows = [self._source_row(SOURCE_RECIPE, f"{counts.get(SOURCE_RECIPE, 0):,} recipes", counts.get(SOURCE_RECIPE, 0),
                                  off, [hint("Built from database foods.")]),
                 self._source_row(SOURCE_LABEL, f"{counts.get(SOURCE_LABEL, 0):,} foods", counts.get(SOURCE_LABEL, 0),
-                                 off, [hint("Copied from package labels.")])]
+                                 off, [hint("Typed in by you (package labels, restaurants ...).")])]
         for label, n in sorted(counts.items()):
             if label.startswith(food_import.IMPORT_PREFIX):
                 rows.append(self._source_row(label, f"{n:,} foods", n, off, [hint("Imported by you from a file.")],
@@ -158,10 +158,10 @@ class FoodsView:
                 "New recipe", icon=ft.Icons.ADD, on_click=lambda e: RecipeDialog(self.ctx, self._saved).open())),
                 *(rows or [hint("Build dishes like sarma, burek or your usual breakfast from official ingredients. "
                                 "Values are calculated automatically.")]))
-        return card(section_title("My foods from labels", ft.Icons.RECEIPT_LONG, ft.FilledButton(
-            "New from label", icon=ft.Icons.ADD, on_click=lambda e: LabelFoodDialog(self.ctx, self._saved).open())),
-            *(rows or [hint("For packaged products that aren't in a database: copy the nutrition table from the "
-                            "package. Shown as 'user-entered' everywhere.")]))
+        return card(section_title("My own foods", ft.Icons.EDIT_NOTE, ft.FilledButton(
+            "New food", icon=ft.Icons.ADD, on_click=lambda e: LabelFoodDialog(self.ctx, self._saved).open())),
+            *(rows or [hint("For foods that aren't in a database: enter a name and calories, the rest is optional. "
+                            "Shown as 'user-entered' everywhere.")]))
 
     def _data_card(self) -> ft.Container:
         def btn(text, icon, handler):

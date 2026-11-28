@@ -1,9 +1,12 @@
-"""Build seed/foods_seed.db: every openly licensed, downloadable food database, pre-imported.
+"""Build seed/foods_seed.db: every openly licensed food database, pre-imported.
 
-The installer ships this file so a fresh install has ~30,000 foods instantly and offline. Sources with a
-non-commercial licence (the FAO/INFOODS tables) are left out - the app downloads those on first start.
+The installer ships this file so a fresh install has ~48,000 foods instantly and offline. Every source in
+the registry is openly licensed (non-commercial tables such as FAO/INFOODS were removed on 2026-11-28).
 
     .venv/Scripts/python tools/build_seed.py          # uses the cached files in data/raw (downloads if missing)
+
+Sources without a download URL are included when their files are in data/raw/<key>/ (Sweden: run
+tools/fetch_sweden.py first; Fineli: put the manually downloaded zip there).
 """
 
 from __future__ import annotations
@@ -26,11 +29,14 @@ def main() -> int:
     tmp.unlink(missing_ok=True)
     db = Database(tmp)
     for src in sources.SOURCES:
-        if not (src.downloadable and src.redistributable):
-            print(f"skip   {src.label:26} ({'manual download' if not src.downloadable else src.license})")
+        if not src.redistributable:
+            print(f"skip   {src.label:26} ({src.license})")
             continue
         paths = sources.local_paths(src)
-        if not all(p.exists() for p in paths):
+        if not paths or not all(p.exists() for p in paths):
+            if not src.downloadable:
+                print(f"skip   {src.label:26} (no files in data/raw/{src.key}/ - {src.manual[:60]}...)")
+                continue
             paths = sources.download(src)
         n = sources.import_source(db, src.key, paths, progress=lambda m: None)
         print(f"added  {src.label:26} {n:>6,} foods")
