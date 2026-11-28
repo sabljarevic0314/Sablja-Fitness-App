@@ -4,7 +4,8 @@
 
 Free calorie counter, food diary and fitness guide for Windows - no ads, no account, your data stays on your PC.
 Built on **official food-composition databases only**
-(USDA, Canadian Nutrient File, Ciqual, CoFID, MEXT, Taiwan FDA, FAO/INFOODS and more - 30,000+ foods).
+(USDA, Canadian Nutrient File, Ciqual, CoFID, BLS Germany, Swiss, Nordic, Australian, MEXT, Taiwan FDA
+and more - 45,000+ foods from 12 countries).
 
 - Log meals by search, recipes, package labels or quick-add kcal
 - All official databases download automatically; switch any of them off. Import your own food table
@@ -30,8 +31,8 @@ Built on **official food-composition databases only**
 Download **`SabljaFitnessApp-Setup.exe`** from the [latest release](../../releases/latest) and run it
 (no admin rights needed). Windows SmartScreen may warn because the installer isn't code-signed:
 click *More info* -> *Run anyway*. Later versions install from inside the app: Settings -> Check for updates.
-User data is stored in `%LOCALAPPDATA%\Sablja Fitness App`. The openly licensed food databases come
-pre-imported; the remaining ones (FAO/INFOODS tables) download in the background on first start.
+User data is stored in `%LOCALAPPDATA%\Sablja Fitness App`. All food databases come
+pre-imported in the installer, so nothing is downloaded after installing.
 
 ## Run from source
 
@@ -66,7 +67,6 @@ Free for personal, non-commercial use - see [LICENSE](LICENSE).
 ## Data licences
 
 Openly licensed food tables (USDA, Canadian Nutrient File, Ciqual, CoFID, MEXT, Taiwan FDA ...) ship
-pre-imported under their open licences; the FAO/INFOODS tables (West Africa, Bangladesh, SMILING) are
-never redistributed - the app downloads them on your machine, and they are free for private,
-non-commercial use with acknowledgement. Attribution for every source is shown in the app.
+pre-imported under their open licences, which allow commercial use with attribution. Tables with a
+non-commercial licence (e.g. the FAO/INFOODS tables) are not used. Attribution for every source is shown in the app.
 Exercise figures are rendered with Blender from the CC0 MakeHuman / MPFB base human.

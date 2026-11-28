@@ -44,7 +44,7 @@ class AddFoodDialog:
         self.source = source_dropdown(ctx, settings.get("search_source", ""), self._on_source)
         self.results = ft.ListView(spacing=0, height=380)
         self.create_row = ft.Row([
-            ft.TextButton("Food from label", icon=ft.Icons.RECEIPT_LONG, on_click=self._new_label),
+            ft.TextButton("My own food", icon=ft.Icons.EDIT_NOTE, on_click=self._new_label),
             ft.TextButton("New recipe", icon=ft.Icons.MENU_BOOK, on_click=self._new_recipe),
         ], wrap=True, spacing=0)
         self.list_panel = ft.Column([ft.Row([self.search, self.source]), self.results, self.create_row],
@@ -110,7 +110,7 @@ class AddFoodDialog:
         if not self.results.controls:
             self.results.controls.append(ft.Text(
                 "Type to search the official food databases." if not self.search.value else
-                "No matches. Try fewer or different words, another source, or create it from a package label "
+                "No matches. Try fewer or different words, another source, or add it as your own food "
                 "or as a recipe below.", color=ft.Colors.ON_SURFACE_VARIANT))
 
     def _on_search(self, e=None) -> None:

@@ -60,7 +60,7 @@ class Source:
     @property
     def redistributable(self) -> bool:
         """Open licence (CC0 / CC BY / OGL / Etalab ...) -> may ship pre-imported in the installer's seed database.
-        The FAO/INFOODS tables ("free for private and non-commercial use") are always downloaded instead."""
+        Non-commercial licences are not allowed in the registry at all (the app is sold)."""
         return "non-commercial" not in self.license
 
     @property
@@ -149,39 +149,73 @@ SOURCES: list[Source] = [
         files=["https://data.fda.gov.tw/data/opendata/export/20/csv"], file_names=["fda_nutrition_20.zip"],
         notes="~2,200 foods common in Chinese / Taiwanese cooking; most have English names.",
     ),
+    # ---- added 2026-11-28: licences checked for commercial use (the app is sold) -------------------------
     Source(
-        key="smiling", label="SMILING (SE Asia)", region="Asia", country="Cambodia, Indonesia, Laos, Thailand, Vietnam",
-        edition="2013",
-        license="© FAO - free for private and non-commercial use with acknowledgement",
-        attribution="SMILING project (EU FP7) with FAO/INFOODS. Food composition tables for Cambodia, Indonesia, "
-                    "Laos, Thailand and Vietnam.",
-        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/asia/en/", parser="infoods",
-        files=[f"https://www.fao.org/fileadmin/templates/food_composition/documents/FCT_SMILING_PROJECT_ASIA/"
-               f"D3_5a_SMILING_FCT_{c}_protected.xlsx"
-               for c in ("_Cambodia_010813", "Indonesia_070813", "Laos_010813", "Thailand_150513", "Vietnam_180713")],
-        notes="~700 key foods of mainland/maritime Southeast Asia (rice, noodles, fish, local vegetables).",
+        key="bls", label="BLS (Germany)", region="Europe", country="Germany", edition="4.0 (2025)",
+        license="CC BY 4.0 - free use incl. app and software development (BLS 4.0 documentation, 9.3)",
+        attribution="Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 - Deutsche "
+                    "Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0",
+        homepage="https://blsdb.de/", parser="bls",
+        files=["https://blsdb.de/assets/uploads/BLS_4_0_2025_DE.zip?token=V0R5-8N88-PCI1-X0LB-62GY-KH1F-07JC-OIVW"],
+        file_names=["BLS_4_0_2025_DE.zip"],
+        notes="~7,100 German foods and dishes (English names): breads, cakes, sausages, ready meals.",
     ),
     Source(
-        key="bangladesh", label="Bangladesh (INFS)", region="Asia", country="Bangladesh", edition="2013",
-        license="© FAO / INFS Univ. of Dhaka - free for private and non-commercial use with acknowledgement",
-        attribution="Shaheen N. et al. 2013. Food Composition Table for Bangladesh. Institute of Nutrition and "
-                    "Food Science, University of Dhaka (FAO/INFOODS).",
-        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/asia/en/", parser="infoods",
-        files=["https://www.fao.org/fileadmin/templates/food_composition/documents/FCDB_7_4_14.xlsx"],
-        notes="~380 South Asian foods (rice, dal, fish, vegetables, sweets) - also useful for Indian cooking.",
+        key="swiss", label="Swiss FCDB (Switzerland)", region="Europe", country="Switzerland", edition="7.1 (2026)",
+        license="Free; commercial use (e.g. nutrition diary apps) allowed with acknowledgement of the source",
+        attribution="Swiss Food Composition Database, Federal Food Safety and Veterinary Office FSVO. "
+                    "www.naehrwertdaten.ch",
+        homepage="https://naehrwertdaten.ch/en/", parser="swiss",
+        files=["https://naehrwertdaten.ch/wp-content/uploads/2026/07/Swiss_food_composition_database.xlsx"],
+        notes="~1,200 generic Swiss foods and dishes (branded products are left out).",
     ),
     Source(
-        key="wafct", label="FAO/INFOODS West Africa", region="Africa", country="15 West African countries",
-        edition="2019",
-        license="© FAO 2020 - free for private and non-commercial use with acknowledgement",
-        attribution="Vincent A. et al. 2020. FAO/INFOODS Food Composition Table for Western Africa (2019). FAO, Rome.",
-        homepage="https://www.fao.org/infoods/infoods/tables-and-databases/africa/en/", parser="infoods",
-        files=["https://www.fao.org/fileadmin/user_upload/faoweb/2020/WAFCT_2019.xlsx"],
-        notes="~1,000 foods incl. traditional dishes (fufu, stews, sauces, porridges).",
+        key="norway", label="Matvaretabellen (Norway)", region="Europe", country="Norway", edition="2026",
+        license="CC BY 4.0",
+        attribution="The Norwegian Food Composition Table 2026. The Norwegian Food Safety Authority. "
+                    "www.matvaretabellen.no",
+        homepage="https://www.matvaretabellen.no/en/", parser="norway",
+        files=["https://www.matvaretabellen.no/api/en/foods.json", "https://www.matvaretabellen.no/api/en/food-groups.json"],
+        file_names=["foods_en.json", "food-groups_en.json"],
+        notes="~2,100 Norwegian foods (English names) with household portions; lots of fish.",
+    ),
+    Source(
+        key="frida", label="Frida (Denmark)", region="Europe", country="Denmark", edition="5.5 (2025)",
+        license="CC BY 4.0",
+        attribution="Food Data (frida.fooddata.dk), version 5.5, November 2025. National Food Institute, "
+                    "Technical University of Denmark. https://doi.org/10.11583/DTU.29500682",
+        homepage="https://frida.fooddata.dk/", parser="frida",
+        files=["https://ndownloader.figshare.com/files/60901603"], file_names=["Frida_5.5_Dataset.xlsx"],
+        notes="~1,400 Danish foods (English names).",
+    ),
+    Source(
+        key="sweden", label="Livsmedelsverket (Sweden)", region="Europe", country="Sweden", edition="2026",
+        license="CC BY 4.0",
+        attribution="Livsmedelsverket (Swedish Food Agency). Livsmedelsdatabasen (food composition database).",
+        homepage="https://www.livsmedelsverket.se/en/about-us/open-data/food-composition-data/", parser="sweden",
+        manual="Comes pre-installed. The Swedish Food Agency has no download file (one request per food), so "
+               "it is updated with each app release.",
+        manual_exts=("json",), file_names=["livsmedel_en.json"],
+        notes="~2,600 Swedish foods and dishes (English names).",
+    ),
+    Source(
+        key="ausnut", label="AUSNUT 2023 (Australia)", region="Oceania", country="Australia", edition="2023",
+        license="CC BY 4.0 (FSANZ website licence)",
+        attribution="© Food Standards Australia New Zealand. AUSNUT 2023 (Australian Food Composition Database "
+                    "for nutrition surveys).",
+        homepage="https://www.foodstandards.gov.au/science-data/food-nutrient-databases/ausnut", parser="ausnut",
+        files=["https://www.foodstandards.gov.au/sites/default/files/2025-09/"
+               "AUSNUT%202023%20-%20Food%20nutrient%20profiles.xlsx?v=20250903",
+               "https://www.foodstandards.gov.au/sites/default/files/2026-03/AUSNUT-2023-Food-details-4.xlsx",
+               "https://www.foodstandards.gov.au/sites/default/files/2025-08/"
+               "AUSNUT%202023%20-%20Food%20measures.xlsx?v=20250829"],
+        file_names=["AUSNUT 2023 - Food nutrient profiles.xlsx", "AUSNUT 2023 - Food details.xlsx",
+                    "AUSNUT 2023 - Food measures.xlsx"],
+        notes="~3,700 foods as eaten in Australia, with household measures.",
     ),
 ]
 BY_KEY = {s.key: s for s in SOURCES}
-REGIONS = ["Americas", "Europe", "Asia", "Africa"]
+REGIONS = ["Americas", "Europe", "Asia", "Oceania"]
 BY_LABEL = {s.label: s for s in SOURCES}
 
 
@@ -303,25 +337,68 @@ def import_source(db: Database, key: str, paths: list[Path] | None = None, progr
     return write(db, src, parser.parse([Path(p) for p in paths], progress), progress)
 
 
-def load_seed(db: Database, seed: Path, progress: ProgressFn = print) -> int:
+def load_seed(db: Database, seed: Path, progress: ProgressFn = print, labels: list[str] | None = None) -> int:
     """Copy foods + portions from the seed database shipped with the app (openly licensed sources,
-    pre-imported at build time by tools/build_seed.py). Takes a few seconds, works offline."""
+    pre-imported at build time by tools/build_seed.py). Takes a few seconds, works offline.
+    `labels`: only these sources (an upgrade adding databases); None = everything (first run)."""
     progress("Setting up the food databases ...")
     cols = "source, source_code, fdc_id, name, category, kcal, protein, carbs, fat, fiber, sugar, sodium, brand"
+    only = f"WHERE source IN ({','.join('?' * len(labels))})" if labels else ""
     with db._lock:
         db.conn.execute("ATTACH DATABASE ? AS seed", (str(seed),))
         try:
             with db.conn:
-                db.conn.execute(f"INSERT OR IGNORE INTO foods({cols}) SELECT {cols} FROM seed.foods")
-                db.conn.execute("""INSERT INTO portions(food_id, label, grams)
+                db.conn.execute(f"INSERT OR IGNORE INTO foods({cols}) SELECT {cols} FROM seed.foods {only}",
+                                labels or [])
+                db.conn.execute(f"""INSERT INTO portions(food_id, label, grams)
                                    SELECT f.id, p.label, p.grams FROM seed.portions p
                                    JOIN seed.foods sf ON sf.id = p.food_id
-                                   JOIN foods f ON f.source = sf.source AND f.source_code = sf.source_code""")
+                                   JOIN foods f ON f.source = sf.source AND f.source_code = sf.source_code
+                                   {only.replace('source', 'sf.source')}""", labels or [])
         finally:
             db.conn.execute("DETACH DATABASE seed")
     n = db.food_count()
     progress(f"{n:,} foods ready.")
     return n
+
+
+# Removed 2026-11-28: FAO/INFOODS tables are "free for private and non-commercial use" only and the app is
+# sold on itch.io. Earlier versions downloaded them on the user's PC -> purge foods + cached files on start.
+REMOVED_SOURCES = {"smiling": "SMILING (SE Asia)", "bangladesh": "Bangladesh (INFS)",
+                   "wafct": "FAO/INFOODS West Africa"}
+
+
+def purge_removed_sources(db: Database) -> int:
+    """Delete foods of withdrawn sources (log rows keep their snapshot values) and their raw files."""
+    import shutil
+
+    have = dict(db.foods_by_source())
+    n = sum(db.delete_source(label) for label in REMOVED_SOURCES.values() if have.get(label))
+    for key in REMOVED_SOURCES:
+        shutil.rmtree(RAW_DIR / key, ignore_errors=True)
+    return n
+
+
+def sync_seed(db: Database, seed: Path | None = None) -> list[str]:
+    """After an update: add databases the new installer's seed has but this install doesn't (instead of
+    downloading them). Returns the labels added."""
+    import sqlite3
+
+    from ..config import SEED_PATH
+
+    seed = seed or SEED_PATH
+    if not seed.exists() or db.food_count() == 0:
+        return []
+    con = sqlite3.connect(f"file:{seed}?mode=ro", uri=True)
+    try:
+        in_seed = [r[0] for r in con.execute("SELECT DISTINCT source FROM foods")]
+    finally:
+        con.close()
+    have = dict(db.foods_by_source())
+    missing = [s for s in in_seed if s in BY_LABEL and not have.get(s)]
+    if missing:
+        load_seed(db, seed, lambda m: None, labels=missing)
+    return missing
 
 
 def ensure_seeded(db: Database, progress: ProgressFn = print) -> None:

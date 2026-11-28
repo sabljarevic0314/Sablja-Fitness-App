@@ -1,6 +1,6 @@
 [project]
 name = "sablja-fitness-app"
-version = "1.0.2"
+version = "1.1.0"
 description = "Free Windows calorie counter and fitness guide built on official food-composition databases"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -20,3 +20,16 @@ org = "com.sablja"
 path = "."
 module = "main"
 exclude = ["data", "tests", "tools", "installer", "dist", ".vscode", ".pytest_cache", "CLAUDE.md", "README.md"]
+
+# Shown by the packaged app while Python starts (otherwise the window stays blank). The first start after
+# installing is the slow one: Windows Defender scans the ~1,900 new files before they may load.
+[tool.flet.boot_screen]
+name = "flet"
+
+[tool.flet.boot_screen.flet]
+spinner_size = 36
+spinner_color_light = "#009688"
+spinner_color_dark = "#FF8A1F"
+bgcolor_dark = "#101010"
+text_color_dark = "#EDEDED"
+startup_message = "Starting Sablja Fitness App ...\n\nThe first start after installing or updating can take up to a minute: Windows checks the new program files once. Later starts take a few seconds."

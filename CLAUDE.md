@@ -10,7 +10,7 @@ AI features (Claude) were removed for 1.0 - the code lives on the local git bran
 python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python main.py                       # start (first run loads seed/foods_seed.db, then setup wizard)
 .venv/Scripts/python tools/build_seed.py           # (re)build seed/foods_seed.db from data/raw - run before flet build
-.venv/Scripts/python -m pytest -q tests            # 60 tests; also build every view headlessly (narrow + wide)
+.venv/Scripts/python -m pytest -q tests            # 59 tests; also build every view headlessly (narrow + wide)
 .venv/Scripts/python -m calorie_app.sources        # list food databases + import status
 .venv/Scripts/python -m calorie_app.sources cnf    # download + import one (keys: see sources/__init__.py)
 .venv/Scripts/python -m calorie_app.sources fineli path\to\basic_package_2.zip   # manual-download source
@@ -30,7 +30,9 @@ In VSCodium: F5 "Run Sablja Fitness App", Testing panel for pytest (.vscode/ con
   items, picks matches among DB candidates and composes meal ideas from DB foods; values come from the DB.
 - Log rows **snapshot** kcal/macros at log time, so re-importing foods never rewrites history.
 - **Non-database foods (decided 2026-11-20):** allowed only as (a) recipes built from DB foods,
-  (b) values copied from a package label - source `Label (user-entered)`, flagged in the UI, and (c) quick-add
+  (b) **own foods** typed in by the user (package label, restaurant info, own notes; widened 2026-11-28: only
+  name + calories required, macros/sugar/fibre/salt optional = 0, per serving may omit the weight -> nominal
+  100 g "1 serving" portion) - source `Label (user-entered)` (UI: "My own food"), flagged in the UI, and (c) quick-add
   kcal (log row with `food_id NULL`, `grams = 0`), and (d) **user imports (decided 2026-11-21)**: any CSV/
   Excel/JSON table via the column-mapping dialog, stored as source `My import: <name>` - always shown as such,
   switchable and deletable. Nothing else may create food values.
@@ -53,18 +55,22 @@ In VSCodium: F5 "Run Sablja Fitness App", Testing panel for pytest (.vscode/ con
 | fineli | Fineli (Finland) | - | **manual download** (Cloudflare blocks scripts); semicolon CSV, kJ, decimal commas |
 | mext | MEXT (Japan) | 2,538 | 2023 values (JP xlsx) + English names from the 2015 English table by food number; 416 keep JP names |
 | taiwan | Taiwan FDA | 2,213 | long-format CSV (row per nutrient) in a zip; names "English (中文)"; categories translated |
-| smiling | SMILING (SE Asia) | 617 | 5 FAO/INFOODS xlsx (Cambodia, Indonesia, Laos, Thailand, Vietnam); codes "Laos:01005" |
-| bangladesh | Bangladesh (INFS) | 381 | energy cell is "(kcal)kJ", e.g. "(324)1360"; skip stats rows (n, SD) |
-| wafct | FAO/INFOODS West Africa | 1,028 | sheet "03 NV_sum_39"; group heading rows give categories |
+| bls | BLS (Germany) | 7,140 | BLS 4.0 zip -> one xlsx, cols 'CODE Name [unit/100g]' + origin/reference; group = code letter |
+| swiss | Swiss FCDB (Switzerland) | 1,216 | xlsx sheet 'Generic Foods' (branded sheet skipped), header row 3, 'n.d.' |
+| norway | Matvaretabellen (Norway) | 2,118 | English JSON API foods.json + food-groups.json; ids Fett/Karbo/Mono+Di/Na; portions |
+| frida | Frida (Denmark) | 1,381 | figshare xlsx 'Data_Table' (3 header rows + id row), groups from sheet 'Food' |
+| sweden | Livsmedelsverket (Sweden) | ~2,600 | no bulk file: tools/fetch_sweden.py -> data/raw/sweden/livsmedel_en.json (seed only) |
+| ausnut | AUSNUT 2023 (Australia) | 3,741 | 3 xlsx: nutrient profiles (kJ), food details (groups), measures (portions) |
 
-infoods.py parses the FAO/INFOODS-style tables with an explicit column map per table (`TABLES`), because
-some sheets contain broken "original" columns (e.g. Cambodia kcal 476666666666667).
-Licences: FAO tables (WAFCT, Bangladesh, SMILING) = free for private/non-commercial use with acknowledgement -
-**commercial use of the app would need FAO permission** (copyright@fao.org). Taiwan = Open Government Data
-Licence v1.0. **Bundling (decided 2026-11-21):** openly licensed sources (`Source.redistributable`: CC0, OGL,
+**Commercial-use rule (decided 2026-11-28, app is sold on itch.io):** only licences that allow commercial use
+(with attribution) may be in the registry. The FAO/INFOODS tables (SMILING, Bangladesh INFS, West Africa WAFCT:
+"free for private and non-commercial use") were removed with their parser (infoods.py, recoverable from git
+history before 2026-11-28); `sources.purge_removed_sources()` runs on every start and deletes their foods +
+data/raw/<key> from older installs (log rows keep snapshots). Re-adding them needs written FAO permission
+(copyright@fao.org). Taiwan = Open Government Data Licence v1.0. **Bundling (decided 2026-11-21):** openly licensed sources (`Source.redistributable`: CC0, OGL,
 Etalab, CC BY-compatible) ship pre-imported in `seed/foods_seed.db` (tools/build_seed.py, ~9 MB, gitignored,
-packaged by flet build) and are copied in on first start (`sources.load_seed`, 0.2 s). FAO tables (non-commercial)
-are never redistributed - downloaded on the user's machine. Raw files are never redistributed.
+packaged by flet build) and are copied in on first start (`sources.load_seed`, 0.2 s). Raw files are never
+redistributed.
 www.canada.ca resets connections from some networks (seen 2026-11-21) -> another reason CNF is bundled;
 `download()` retries 3x and raises a readable ConnectionError.
 `write()` clamps tiny negatives (-2..0 g, USDA carbs by difference) to 0 and drops implausible rows
@@ -72,7 +78,7 @@ www.canada.ca resets connections from some networks (seen 2026-11-21) -> another
 
 Not added (decided 2026-11-21, user asked for India/China/Korea):
 - **India IFCT 2017**: only a copyrighted NIN PDF; the GitHub CSV is an unofficial transcription -> breaks the
-  official-only rule. Bangladesh covers many South Asian staples (rice, dal/lentils, fish, vegetables).
+  official-only rule.
 - **China**: official tables are print-only; all digital copies are AI/OCR transcriptions -> not official.
   Taiwan FDA covers Chinese cooking instead.
 - **Korea (RDA)**: data.go.kr dataset 15137343 ("no usage restrictions") but download needs a logged-in
@@ -87,7 +93,20 @@ list of labels); `db.search_foods()` skips disabled sources unless a source filt
 Files are cached in `data/raw/<key>/` (names from the URL, or `Source.file_names`). Importer = `parse(paths, progress) -> records`, shared `write()`
 upserts on `(source, source_code)` so food ids (favorites, recipes, log links) survive re-imports.
 Carbs basis differs: USDA/CNF/MEXT = total by difference (incl. fibre); Ciqual/CoFID/Fineli = available carbs.
-Possible next sources (licence check needed): BLS (DE), NEVO (NL), Frida (DK), Swiss FCDB, Korean RDA, TACO (BR).
+**Licence research 2026-11-28 (commercial use, read from the licence texts themselves):**
+- Added: BLS 4.0 (CC BY 4.0; docs 9.3 lists "App- und Softwareentwicklung"), Swiss FCDB (downloads page: commercial
+  use e.g. "nutrition diary app" allowed with source acknowledgement), Matvaretabellen (mattilsynet.no: CC BY 4.0),
+  Frida 5.5 (figshare record + Readme sheet: CC BY 4.0), Livsmedelsverket (CC BY 4.0), AUSNUT 2023 (no own licence
+  -> FSANZ site default CC BY 4.0 "for commercial and non-commercial purposes").
+- Not usable: NEVO NL (conditions PDF: "not allowed to charge (end)users"), Australia AFCD (FSANZ licence based on
+  CC BY-SA: derived databases must carry it, no sublicensing/restrictive terms), BEDCA ES (commercial needs
+  authorisation), TBCA BR (paid), FAO/INFOODS (non-commercial).
+- Licence OK but no bulk download: Singapore SG FoodID (HPB licence allows commercial use + redistribution with a
+  conspicuous notice and licence link) - data only via the site's internal API; pulling it in bulk was refused,
+  would need a bulk file from HPB. Korea MFDS: "no usage restrictions" but API key / Korean names.
+- No licence found: Mexico CONABIO (JS-only site), Iceland ISGEM, Estonia NutriData, Portugal INSA, Italy CREA,
+  Czech, Philippines, Malaysia, Indonesia, Israel; EFSA's open EU FCDB was due mid-2026, not published yet.
+- Fineli (CC BY 4.0) could ship in the seed too: put Basic package 2 zip in data/raw/fineli/ before build_seed.
 Balkan dishes (sarma, burek, ćevapi) are in none of them -> recipes.
 
 ## Layout
@@ -223,6 +242,8 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   locks build/windows (it is used as the dev client) -> build with `-o build/windows_release` and compile with
   `MSYS_NO_PATHCONV=1 ISCC.exe '/DBuildDir=..\build\windows_release' 'installer\setup.iss'` (ISCC lives in
   %LOCALAPPDATA%\Programs\Inno Setup 6). After the folder rename, delete build/flutter/build (stale CMake cache).
+  Boot screen (spinner + first-start explanation) = `[tool.flet.boot_screen.flet]` in pyproject.toml; without it
+  the window is blank until Python is up (first start after install is slow: Defender scans ~1,900 files).
   Smoke-test the packaged exe WITHOUT `VIRTUAL_ENV` set (the dev shell's venv var makes it hang on a blank window).
 - Distribution (2026-11-22): GitHub releases (updater source), itch.io https://sabljarevic.itch.io/sablja-fitness-app
   ($0 or donate; page text in docs/itch_page.md - upload the new exe there too), AlternativeTo (submitted),
@@ -261,5 +282,8 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   "Sablja Fitness App" with its icon; test button reports errors.
 - 2026-11-24: Night mode (dark theme, orange highlights).
 - v1.0.2 (2026-11-24): Night mode release.
+- v1.1.0 (2026-11-28): 'My own food' (name + kcal, rest optional), boot screen with first-start explanation,
+  FAO tables removed (app is sold), 6 new databases (BLS, Swiss, Norway, Sweden, Denmark, AUSNUT) bundled;
+  `sources.sync_seed()` adds new seed databases to existing installs on start.
 - Next ideas: v2 = AI back.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).

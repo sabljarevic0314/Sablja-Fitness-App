@@ -292,7 +292,9 @@ async def main(page: ft.Page) -> None:
 
     # ---- first run: load the bundled food databases (download USDA if there is no seed) ---
     if db.food_count() == 0:
-        status = ft.Text("Setting up the food databases (first run only) ...")
+        status = ft.Text("Setting up your food database: ~48,000 foods from official government tables, "
+                         "copied from the installer (first start only, a few seconds) ...",
+                         text_align=ft.TextAlign.CENTER)
         page.add(ft.Column([ft.ProgressRing(), status], horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                            alignment=ft.MainAxisAlignment.CENTER, expand=True))
         page.update()
@@ -308,7 +310,11 @@ async def main(page: ft.Page) -> None:
         page.controls.clear()
 
     page.run_task(reminder_loop, ctx)
-    page.run_task(download_missing_sources, ctx, shell)  # FAO tables etc. (not bundled), in the background
+    await asyncio.to_thread(sources.purge_removed_sources, db)  # FAO tables of older versions (non-commercial)
+    added = await asyncio.to_thread(sources.sync_seed, db)  # databases new in this version, from the installer
+    if added:
+        ctx.toast(f"Added {len(added)} new food database(s): {', '.join(added)}")
+    page.run_task(download_missing_sources, ctx, shell)  # anything not in the seed, in the background
     if settings.get("onboarded") != "1":
         page.add(OnboardingView(ctx, shell.after_setup).control)
         page.update()

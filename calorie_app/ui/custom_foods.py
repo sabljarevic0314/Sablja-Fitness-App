@@ -14,9 +14,11 @@ from .common import ACCENT, AppContext, hint, meal_for_now, num, number_field
 KJ_PER_KCAL = 4.184
 
 
-# ---- package label -----------------------------------------------------------------------
+# ---- my own food (package label, restaurant info, own numbers) ----------------------------
 class LabelFoodDialog:
-    """Type the nutrition table from a package. Stored per 100 g, clearly marked as user-entered."""
+    """A food the user types in: name + calories required, everything else optional. Values come from a
+    package label or any number the user trusts. Stored per 100 g, always marked as user-entered.
+    Per serving without a known weight: 1 serving is stored as a nominal 100 g portion."""
 
     def __init__(self, ctx: AppContext, on_saved: Callable[[int], None], food: Food | None = None):
         self.ctx, self.on_saved, self.food = ctx, on_saved, food
@@ -26,14 +28,14 @@ class LabelFoodDialog:
         self.brand = ft.TextField(label="Brand (optional)", value=(food.brand or "") if food else "", dense=True)
         self.basis = ft.SegmentedButton(
             segments=[ft.Segment(value="100", label=ft.Text("per 100 g / ml")),
-                      ft.Segment(value="serving", label=ft.Text("per serving"))],
+                      ft.Segment(value="serving", label=ft.Text("per serving / piece"))],
             selected=["100"], on_change=self._basis_changed)
-        self.serving = number_field("Serving size", serving, suffix="g", width=150)
+        self.serving = number_field("Serving weight (optional)", serving, suffix="g", width=190)
         self.energy_unit = ft.SegmentedButton(
             segments=[ft.Segment(value="kcal", label=ft.Text("kcal")), ft.Segment(value="kJ", label=ft.Text("kJ"))],
             selected=["kcal"])
         v = lambda attr: getattr(food, attr) if food else None  # noqa: E731
-        self.energy = number_field("Energy", v("kcal"), width=150)
+        self.energy = number_field("Calories (required)", v("kcal"), width=170)
         self.fat = number_field("Fat", v("fat"), suffix="g", width=110)
         self.carbs = number_field("Carbohydrate", v("carbs"), suffix="g", width=130)
         self.sugar = number_field("of which sugars", v("sugar"), suffix="g", width=130)
@@ -44,10 +46,11 @@ class LabelFoodDialog:
         self.error = ft.Text(color=ft.Colors.ERROR, size=12)
 
         self.dialog = ft.AlertDialog(
-            title=ft.Text("Edit label food" if food else "New food from package label"),
+            title=ft.Text("Edit my food" if food else "Add my own food"),
             content=ft.Container(ft.Column([
-                hint("Copy the values exactly from the nutrition table on the package. This food will be "
-                     "marked 'Label (user-entered)' everywhere."),
+                hint("Only the name and calories are required - fat, carbs, protein, sugars, fibre and salt are "
+                     "optional (left empty = counted as 0). Take the numbers from the package label, the "
+                     "restaurant's website or your own notes. The food is marked 'user-entered' everywhere."),
                 self.name, self.brand,
                 ft.Row([self.basis, self.serving], wrap=True),
                 ft.Row([self.energy, self.energy_unit], wrap=True),
@@ -63,19 +66,22 @@ class LabelFoodDialog:
         self.ctx.page.show_dialog(self.dialog)
 
     def _basis_changed(self, e) -> None:
-        self.serving.label = "Serving size (required)" if self.basis.selected == ["serving"] else "Serving size"
+        self.serving.label = "Serving weight (optional)" if self.basis.selected == ["serving"] else "Serving weight"
 
     def _save(self, e) -> None:
         name = (self.name.value or "").strip()
         energy = num(self.energy.value)
         if not name or energy is None:
-            self.error.value = "Name and energy are required."
+            self.error.value = "Name and calories are required."
             return
-        serving = num(self.serving.value)
+        if energy < 0:
+            self.error.value = "Calories can't be negative."
+            return
+        serving = num(self.serving.value) or None
         per_serving = self.basis.selected == ["serving"]
-        if per_serving and not serving:
-            self.error.value = "Enter the serving size in grams for per-serving values."
-            return
+        weight_known = not per_serving or serving is not None
+        if per_serving and serving is None:
+            serving = 100.0  # weight unknown: 1 serving = nominal 100 g, so per-serving values are stored as-is
         factor = 100 / serving if per_serving else 1.0
         kcal = energy / KJ_PER_KCAL if self.energy_unit.selected == ["kJ"] else energy
 
@@ -87,7 +93,7 @@ class LabelFoodDialog:
         per100 = {"kcal": kcal * factor, "protein": scaled(self.protein) or 0, "carbs": scaled(self.carbs) or 0,
                   "fat": scaled(self.fat) or 0, "sugar": scaled(self.sugar), "fiber": scaled(self.fiber),
                   "sodium": salt * 400 if salt is not None else None}
-        if per100["kcal"] > 950 or per100["protein"] + per100["carbs"] + per100["fat"] > 105:
+        if weight_known and (per100["kcal"] > 950 or per100["protein"] + per100["carbs"] + per100["fat"] > 105):
             self.error.value = "Those values are impossible per 100 g - check the basis (per 100 g vs per serving)."
             return
         food_id = self.ctx.db.save_label_food(self.food.id if self.food else None, name, self.brand.value,

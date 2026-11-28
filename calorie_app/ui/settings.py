@@ -210,7 +210,7 @@ class SettingsView:
             ft.Text(f"Sablja Fitness App {APP_VERSION}"),
             hint(f"Your data folder: {DATA_DIR}"),
             hint("Nutrient values come only from official food-composition tables; each food shows its source "
-                 "and licence on the Foods page. The FAO/INFOODS tables are for private, non-commercial use."),
+                 "and licence on the Foods page."),
             ft.TextButton("Source code & licence", icon=ft.Icons.CODE, url=REPO_URL),
         )
 

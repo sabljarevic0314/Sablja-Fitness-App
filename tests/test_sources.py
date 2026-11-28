@@ -58,10 +58,13 @@ REAL = {
     "ciqual": ("Egg, raw", None),
     "cofid": ("Eggs, chicken, whole, raw", 131),
     "mext": ("Eggs, hen, whole, raw", 142),
-    "wafct": ("Fufu", None),
-    "bangladesh": ("Lentil", None),
-    "smiling": ("Glutinous rice", None),
     "taiwan": ("Dumpling", None),
+    "bls": ("Pasta egg-free, raw", 346),
+    "swiss": ("Chicken egg, whole, hard boiled", 156),
+    "norway": ("Egg white, boiled", 42),
+    "frida": ("Eggs, chicken, egg white, raw", 44),
+    "ausnut": ("Noodle, wheat with egg, boiled", 166),
+    "sweden": ("Beef tallow", 884),
 }
 
 

@@ -23,7 +23,7 @@ Free calorie counter and workout guide for Windows - official food data, no ads,
 No ads, no subscription, no account. Your data never leaves your computer.
 
 **Food values you can trust**
-Over 30,000 foods from official government and university food tables only: USDA, Canadian Nutrient File, Ciqual (France), CoFID (UK), MEXT (Japan), Taiwan FDA, FAO/INFOODS and more. No crowd-sourced guesses. Every food shows where its numbers come from.
+Over 45,000 foods from official government and university food tables of 12 countries: USDA, Canada, France (Ciqual), UK (CoFID), Germany (BLS), Switzerland, Norway, Sweden, Denmark, Australia (AUSNUT), Japan (MEXT), Taiwan and more. No crowd-sourced guesses. Every food shows where its numbers come from.
 
 **Food diary**
 - Log meals by searching, from your own recipes, from a package label, or as quick-add calories
