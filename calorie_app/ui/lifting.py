@@ -7,12 +7,14 @@ from datetime import date
 
 import flet as ft
 
+from .. import exercise as ex_mod
 from .. import lifting as lf
 from ..bodymap import H as _BH, W as _BW
 from ..figure_png import bodymap_png, step_png
 
 BODYMAP_RATIO = _BH / _BW
-from .common import ACCENT, ON_ACCENT, PAPER_TEXT, AppContext, card, columns, hint, section_title
+COMPOUND_KEYS = {e.key for e in lf.EXERCISES if e.mechanic == "Compound"}
+from .common import ACCENT, ON_ACCENT, PAPER_TEXT, AppContext, card, columns, hint, num, section_title
 from .sets import SetsPanel, progress_overview, summary
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -205,9 +207,28 @@ class WeightsView:
             controls += [
                 hint(f"Warm up 5-10 min, then 1-2 light sets of the first lift. Rest: {guide.rest} "
                      f"Effort: {guide.effort}"),
-                ft.Row([ft.OutlinedButton("Log this workout", icon=ft.Icons.ADD_TASK, on_click=self._log)],
-                       alignment=ft.MainAxisAlignment.END),
             ]
+        today_sets = self.ctx.db.sets_for_day(date.today())
+        wt = num(self.ctx.settings.get("weight_kg"), 75) or 75
+        est = ex_mod.lifting_session_estimate(today_sets, wt, COMPOUND_KEYS) if today_sets else None
+        self._today_est = est
+        if est:
+            controls.append(ft.Container(
+                ft.Row([
+                    ft.Icon(ft.Icons.LOCAL_FIRE_DEPARTMENT, size=18, color=ORANGE),
+                    ft.Column([
+                        ft.Text(f"Logged today: {est['sets']} sets · ~{est['minutes']} min · "
+                                f"~{est['kcal']} kcal burned ({est['net_kcal']} net)",
+                                size=12, weight=ft.FontWeight.W_600),
+                        hint(f"Estimated at MET {est['met']:g} for {wt:g} kg body weight."),
+                    ], spacing=0, expand=True),
+                    ft.FilledButton("Log burned kcal", icon=ft.Icons.ADD_TASK, on_click=self._log),
+                ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                padding=10, border_radius=10, bgcolor=ft.Colors.with_opacity(0.08, ORANGE),
+            ))
+        elif day is not None:
+            controls.append(ft.Row([ft.OutlinedButton("Log this workout", icon=ft.Icons.ADD_TASK, on_click=self._log)],
+                                   alignment=ft.MainAxisAlignment.END))
         return card(*controls)
 
     def _level_picker(self, level: str) -> ft.Control:
@@ -275,9 +296,11 @@ class WeightsView:
     def _log(self, e) -> None:
         from .cardio import CardioDialog
         day = self.current_day
-        minutes = estimate_minutes(day) if day else 45
+        est = getattr(self, "_today_est", None)
+        minutes = est["minutes"] if est else (estimate_minutes(day) if day else 45)
+        level = est["level"] if est else 1
         CardioDialog(self.ctx, date.today(), self.ctx.data_changed, activity_key="weights", minutes=minutes,
-                     title=f"Log workout - {day.name}" if day else None).open()
+                     level=level, title=f"Log workout - {day.name}" if day else "Log lifting workout").open()
 
     def _library_card(self) -> ft.Container:
         search = ft.TextField(prefix_icon=ft.Icons.SEARCH, hint_text=f"Search {len(lf.EXERCISES)} exercises ...",

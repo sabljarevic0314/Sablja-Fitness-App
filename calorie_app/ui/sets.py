@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date
 from typing import Callable
 
 import flet as ft
 
+from .. import exercise as ex_mod
 from .. import lifting as lf
 from ..units import LB_PER_KG
 from .common import ACCENT, AppContext, hint, num, number_field
@@ -30,6 +32,29 @@ def default_sets(scheme: str) -> tuple[int, int]:
     if not m:
         return 3, 10
     return int(m.group(1)), int(m.group(3) or m.group(2))
+
+
+def progression_suggestion(last_rows, scheme: str | None, equipment: str, imperial: bool) -> tuple[float, str] | None:
+    """If every set in the last session hit the top of the rep range with weight > 0, suggest a small weight bump."""
+    if not last_rows:
+        return None
+    weights = [r["weight_kg"] for r in last_rows]
+    reps = [r["reps"] for r in last_rows]
+    if not any(w > 0 for w in weights):
+        return None
+    _, target_reps = default_sets(scheme or "")
+    if all(r >= target_reps for r in reps):
+        top_w = max(weights)
+        heavy = equipment in ("Barbell", "Machine", "Smith machine")
+        if imperial:
+            step_lb = 5.0 if heavy else 2.5
+            step_kg = round(step_lb / LB_PER_KG, 2)
+            next_kg = round(top_w + step_kg, 2)
+            return next_kg, f"Hit all {target_reps} reps last time — try +{step_lb:g} lb ({next_kg * LB_PER_KG:.1f} lb)"
+        step_kg = 2.5 if heavy else 1.5
+        next_kg = round(top_w + step_kg, 2)
+        return next_kg, f"Hit all {target_reps} reps last time — try +{step_kg:g} kg ({next_kg:g} kg)"
+    return None
 
 
 def summary(rows, imperial: bool) -> str:
@@ -70,17 +95,44 @@ class SetsPanel:
         for kg, r in start:
             self._add_row(kg, r)
         self.status = hint("")
+        self._timer_id = 0
+        self._timer_text = ft.Text("", size=13, weight=ft.FontWeight.W_600, color=ACCENT)
+        self._timer_stop = ft.IconButton(ft.Icons.STOP_CIRCLE_OUTLINED, icon_size=18, tooltip="Stop rest timer",
+                                         visible=False, on_click=lambda e: self._stop_timer())
         last = (f"Last time ({date.fromisoformat(last_day):%d %b}): {summary(last_rows, self.imperial)}"
                 if last_day else "First time - start light and focus on form.")
+        prog = progression_suggestion(last_rows, scheme or ex.reps, ex.equipment, self.imperial) if not today_rows else None
+        prog_row: list[ft.Control] = []
+        if prog:
+            next_kg, prog_msg = prog
+            prog_row = [ft.Container(
+                ft.Row([
+                    ft.Icon(ft.Icons.TRENDING_UP, size=16, color=ft.Colors.GREEN_700),
+                    ft.Text(prog_msg, size=12, color=ft.Colors.GREEN_700, weight=ft.FontWeight.W_500, expand=True),
+                    ft.TextButton("Apply", on_click=lambda e, kg=next_kg: self._apply_weight(kg)),
+                ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=4), border_radius=8,
+                bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.GREEN_600),
+            )]
+        rest_row = ft.Row([
+            ft.Icon(ft.Icons.TIMER_OUTLINED, size=16, color=ft.Colors.ON_SURFACE_VARIANT),
+            ft.Text("Rest:", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            *[ft.OutlinedButton(f"{s}s", on_click=lambda e, s=s: self._start_timer(s),
+                                style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=8, vertical=2)))
+              for s in (60, 90, 120, 180)],
+            self._timer_text, self._timer_stop,
+        ], wrap=True, spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         self.control = ft.Column([
             ft.Row([ft.Text("Log your sets" + (" today" if self.day == date.today() else f" - {self.day:%d %b}"),
                             weight=ft.FontWeight.W_600, expand=True),
                     ft.Icon(ft.Icons.CHECK_CIRCLE, color=ft.Colors.GREEN_600, size=18, visible=bool(today_rows))]),
             hint(last),
+            *prog_row,
             self.rows,
             ft.Row([ft.TextButton("Add set", icon=ft.Icons.ADD, on_click=lambda e: self._add_row_ui()),
                     ft.FilledButton("Save sets", icon=ft.Icons.CHECK, on_click=self._save), self.status],
                    wrap=True, spacing=8),
+            rest_row,
             *self._progress(),
         ], spacing=8, tight=True)
 
@@ -119,15 +171,62 @@ class SetsPanel:
                 out.append((round(kg, 2), reps))
         return out
 
+    def _apply_weight(self, kg: float) -> None:
+        shown = round(kg * LB_PER_KG, 1) if self.imperial else kg
+        for row in self.rows.controls:
+            w, _ = row.data
+            w.value = f"{shown:g}"
+        self.ctx.page.update()
+
+    def _start_timer(self, seconds: int) -> None:
+        self._timer_id += 1
+        tid = self._timer_id
+        self._timer_stop.visible = True
+        self._timer_text.value = f"{seconds // 60}:{seconds % 60:02d}"
+        self.ctx.page.update()
+
+        async def run():
+            left = seconds
+            while left > 0 and self._timer_id == tid:
+                await asyncio.sleep(1)
+                if self._timer_id != tid:
+                    return
+                left -= 1
+                self._timer_text.value = f"{left // 60}:{left % 60:02d}" if left else "Done!"
+                try:
+                    self.ctx.page.update()
+                except Exception:
+                    return
+            if self._timer_id == tid:
+                self._timer_stop.visible = False
+                try:
+                    self.ctx.toast(f"Rest over ({seconds}s) — time for your next set!")
+                    self.ctx.page.update()
+                except Exception:
+                    pass
+
+        self.ctx.page.run_task(run)
+
+    def _stop_timer(self) -> None:
+        self._timer_id += 1
+        self._timer_text.value = ""
+        self._timer_stop.visible = False
+        self.ctx.page.update()
+
     def _save(self, e=None) -> None:
         sets = self.values()
         best_before = session_best(self.ctx.db.sets_for(self.ex.key))
         self.ctx.db.save_sets(self.day, self.ex.key, sets)
         best_now = max((e1rm(w, r) for w, r in sets), default=0)
         pr = best_now > best_before > 0 and any(w for w, _ in sets)
-        self.status.value = "New personal record!" if pr else f"Saved {len(sets)} set(s)."
+        wt = num(self.ctx.settings.get("weight_kg"), 75) or 75
+        fake_rows = [{"exercise_key": self.ex.key, "weight_kg": w} for w, _ in sets]
+        comp = {self.ex.key} if self.ex.mechanic == "Compound" else set()
+        est = ex_mod.lifting_session_estimate(fake_rows, wt, comp)
+        kcal_note = f" · ~{est['kcal']} kcal" if est["kcal"] else ""
+        self.status.value = ("New personal record!" if pr else f"Saved {len(sets)} set(s).") + kcal_note
         self.status.color = ft.Colors.GREEN_700 if pr else None
-        self.ctx.toast(f"{self.ex.name}: {len(sets)} set(s) saved" + (" - new personal record!" if pr else ""))
+        self.ctx.toast(f"{self.ex.name}: {len(sets)} set(s) saved{kcal_note}" + (" - new personal record!" if pr else ""))
         if self.on_saved:
             self.on_saved()
         self.ctx.page.update()

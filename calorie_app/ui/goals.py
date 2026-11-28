@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable
 
 import flet as ft
 
-from ..nutrition import MIN_KCAL, compute_targets, eta_to_goal
+from ..nutrition import MIN_KCAL, adaptive_tdee, compute_targets, eta_to_goal
 from ..units import kg_to_display
-from .common import AppContext, card, columns, hint, num, page_body, section_title
+from .common import ACCENT, AppContext, card, columns, hint, num, page_body, section_title
 from .profile_form import ProfileForm
 
 
@@ -50,6 +50,7 @@ class GoalsView:
         self.form = ProfileForm(s, self._recalc)
         left = [
             card(section_title("Your targets", ft.Icons.FLAG), self.result),
+            self._adaptive_card(s),
             card(section_title("Body", ft.Icons.MONITOR_WEIGHT), self.form.body_box),
             card(section_title("Lifestyle", ft.Icons.DIRECTIONS_WALK), self.form.lifestyle_box),
             card(section_title("Weight goal", ft.Icons.FLAG), self.form.goal_box),
@@ -65,6 +66,57 @@ class GoalsView:
         ]
         self.body.controls = [columns(self.ctx.wide, left, right, left_flex=1, right_flex=1), ft.Container(height=20)]
         self._recalc()
+
+    def _adaptive_card(self, s: dict[str, str]) -> ft.Container:
+        end = date.today()
+        start = end - timedelta(days=35)
+        totals = self.ctx.db.daily_totals(start, end)
+        weights = self.ctx.db.weights(start, end)
+        rate = float(s.get("rate_kg_per_week") or 0)
+        sex = s.get("sex", "male")
+        est = adaptive_tdee(totals, weights, rate, sex)
+        override = (s.get("calorie_target_override") or "").strip()
+        if not est:
+            return card(
+                section_title("Adaptive TDEE check-in", ft.Icons.AUTO_AWESOME),
+                hint("Calculates your real daily burn from what you actually eat and how your weight trend moves. "
+                     "Log at least 7 days of food and 3 weigh-ins over 2+ weeks to unlock."),
+            )
+        t = compute_targets(s)
+        diff = est["suggested_kcal"] - t.kcal
+        unit = s.get("body_weight_unit", "kg")
+        trend_txt = f"{est['weekly_kg']:+.2f} kg/wk" if unit == "kg" else f"{est['weekly_kg'] * 2.2046:+.2f} lb/wk"
+
+        def apply_suggested(e):
+            self.ctx.db.set_setting("calorie_target_override", str(est["suggested_kcal"]))
+            self.ctx.current_targets()
+            self.ctx.toast(f"Applied adaptive target: {est['suggested_kcal']} kcal/day")
+            self.refresh()
+            self.ctx.data_changed()
+            self.ctx.page.update()
+
+        def clear_override(e):
+            self.ctx.db.set_setting("calorie_target_override", "")
+            self.ctx.current_targets()
+            self.ctx.toast("Returned to formula target")
+            self.refresh()
+            self.ctx.data_changed()
+            self.ctx.page.update()
+
+        btns: list[ft.Control] = [ft.FilledButton(f"Apply {est['suggested_kcal']} kcal/day",
+                                                  icon=ft.Icons.CHECK, on_click=apply_suggested)]
+        if override:
+            btns.append(ft.OutlinedButton("Reset to formula", on_click=clear_override))
+        return card(
+            section_title("Adaptive TDEE check-in", ft.Icons.AUTO_AWESOME,
+                          ft.Text(f"Real TDEE ~{est['tdee']} kcal", size=13, weight=ft.FontWeight.W_600, color=ACCENT)),
+            ft.Text(f"Suggested target: {est['suggested_kcal']} kcal/day"
+                    + (f" ({diff:+.0f} vs current)" if abs(diff) >= 10 else " (matches your current target)"),
+                    size=14, weight=ft.FontWeight.W_600),
+            hint(f"Based on {est['logged_days']} logged days (avg {est['avg_kcal']} kcal/day) and "
+                 f"{est['weigh_ins']} weigh-ins over {est['span_days']} days (trend {trend_txt})."),
+            ft.Row(btns, wrap=True, spacing=8),
+        )
 
     def _recalc(self) -> None:
         if not hasattr(self, "form"):

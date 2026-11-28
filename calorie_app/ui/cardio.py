@@ -66,8 +66,9 @@ class CardioForm:
     """Activity picker + inputs + live result. `self.control` is a Column; `save()` logs it."""
 
     def __init__(self, ctx: AppContext, day: date, on_saved: Callable[[], None], compact: bool = False,
-                 activity_key: str = "walk", minutes: float = 30):
+                 activity_key: str = "walk", minutes: float = 30, level: int | None = None):
         self.ctx, self.day, self.on_saved = ctx, day, on_saved
+        self._initial_level = level
         s = ctx.settings
         self.sex = s.get("sex", "male")
         self.age = num(s.get("age"), 30) or 30
@@ -155,7 +156,10 @@ class CardioForm:
         if a.kind == "level":
             self.level.options = [ft.DropdownOption(str(i), f"{label}  (MET {met:g})")
                                   for i, (label, met) in enumerate(a.levels)]
-            self.level.value = str(int(a.default) if a.default < len(a.levels) else 0)
+            idx = self._initial_level if self._initial_level is not None and 0 <= self._initial_level < len(a.levels) \
+                else (int(a.default) if a.default < len(a.levels) else 0)
+            self._initial_level = None
+            self.level.value = str(idx)
             fields = [self.level]
         elif a.kind == "power":
             self.power.value = f"{a.default:g}"
@@ -271,9 +275,10 @@ class CardioForm:
 
 class CardioDialog:
     def __init__(self, ctx: AppContext, day: date, on_saved: Callable[[], None], activity_key: str = "walk",
-                 minutes: float = 30, title: str | None = None):
+                 minutes: float = 30, title: str | None = None, level: int | None = None):
         self.ctx, self.day, self.title = ctx, day, title
-        self.form = CardioForm(ctx, day, on_saved, compact=True, activity_key=activity_key, minutes=minutes)
+        self.form = CardioForm(ctx, day, on_saved, compact=True, activity_key=activity_key, minutes=minutes,
+                               level=level)
         self.on_saved = on_saved
 
     def open(self) -> None:

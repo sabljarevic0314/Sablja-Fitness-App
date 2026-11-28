@@ -6,14 +6,14 @@ Paste each part into the matching field on the itch.io project page.
 Sablja Fitness App
 
 ## Short description or tagline
-Free calorie counter and workout guide for Windows - official food data, no ads, no account.
+Offline calorie counter and workout guide for Windows - official food data, Adaptive TDEE, no ads, no subscription.
 
 ## Classification / settings
 - Kind of project: Downloadable
 - Classification: Tools
 - Release status: Released
-- Pricing: $0 or donate - suggested donation $3
-- Uploads: SabljaFitnessApp-Setup.exe, tick "Windows"
+- Pricing: Paid (set your price on itch.io)
+- Uploads: SabljaFitnessApp-Setup.exe (and/or SabljaFitnessApp-Portable.zip), tick "Windows"
 - Tags: calorie-counter, fitness, nutrition, workout, weight-loss, diet, gym, health, offline, windows
 - AI disclosure: answer honestly (the code was written with AI help)
 
@@ -55,8 +55,8 @@ Windows may show "Windows protected your PC" because the installer isn't code-si
 Newer versions install from inside the app: Settings (gear icon) > Check for updates.
 
 **Support**
-The app is free. If it helps you, a small donation keeps it going and pays for new features. Thank you!
+No ads, no subscription, one-time purchase. Thank you for supporting independent software!
 
 Found a bug or have an idea? Use Settings > Report a bug / request a feature inside the app.
 
-*Free for personal, non-commercial use.*
+*Proprietary licence - for personal, non-commercial use.*

@@ -1,5 +1,11 @@
 # Sablja Fitness App
 
+## Assistant workflow rules
+- **Be concise.** No filler or self-talk; save tokens.
+- **Flag bugs explicitly** whenever any need special attention.
+- **Git commits & releases:** always ask the user before committing. Commit releases once the user says the app is good (or after confirming no bugs remain).
+- Keep this file and `GEMINI.md` updated when rules or architecture change so future sessions don't waste tokens re-discovering them.
+
 Windows desktop calorie counter + fitness guide. Python 3.14 + Flet 1.1 (Flutter UI) + SQLite. Desktop layout
 on wide windows, phone-style layout in Mini mode / narrow windows. Light + Night theme (see Night mode below).
 AI features (Claude) were removed for 1.0 - the code lives on the local git branch `ai-v2` for a 2.0 release.
@@ -290,5 +296,13 @@ data/                        app.db, raw/, photos/ - all gitignored (packaged ap
   read from a temp copy (`sources._SeedCopy`); startup housekeeping can only toast, never crash.
   Release check: install silently to a write-denied dir (icacls /deny) and inspect app.db - 'process alive'
   proves nothing (Flet's error screen keeps it running).
+- v1.2.0 (2026-11-28): Adaptive TDEE check-in (`nutrition.adaptive_tdee` + Goals card),
+  Copy previous day (Today), Recipe 0.5x/2x scaling, built-in Rest Timer + Auto-Progression (`ui/sets.py`),
+  Weight-lifting calorie estimation from logged sets (`exercise.lifting_session_estimate` + `ui/lifting.py`),
+  fixed 9 3D exercise poses in Blender (`bench_press`, `close_grip_bench`, `incline/decline_bench_press`,
+  `cable_crossover`, `push_up`, `diamond_push_up`, `seated_cable_row`, `overhead_cable_extension`),
+  thread-safe `page.update()` during seed/import, updated `LICENSE` / `README.md` / `settings.py` for paid
+  distribution (removed stale FAO mention), and excluded `GEMINI.md`/`docs`/`assets/bodymap/reference.png`
+  from packaging.
 - Next ideas: v2 = AI back.
 - Not visually verified yet: borderless + fullscreen modes, photo dialogs, recipe/label dialogs (constructed in tests only).

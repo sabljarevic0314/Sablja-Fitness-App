@@ -3,9 +3,10 @@ Copyright (c) 2026 Poznanovic. All rights reserved.
 
 THIS SOFTWARE IS NOT OPEN SOURCE.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this
-software and its source code, to install and use it for personal, non-commercial
-purposes only, subject to the conditions below.
+Permission is hereby granted to any person who has legitimately obtained a copy of
+this software from an official distribution channel (such as itch.io or the author's
+official release page) to install and use it for personal, non-commercial purposes
+only, subject to the conditions below.
 
 You may NOT:
   1. sell, resell, rent, lease, sublicense or otherwise charge money for this
@@ -28,11 +29,12 @@ holder be liable for any claim, damages or other liability, whether in an action
 contract, tort or otherwise, arising from, out of or in connection with the software
 or the use or other dealings in the software.
 
-Food-composition data is not part of this licence. The app downloads it on the user's
-machine from each official publisher (USDA, Health Canada, ANSES, UK OHID, Finnish
-Institute for Health and Welfare, MEXT, Taiwan FDA, FAO/INFOODS and others), and every
-dataset stays under its publisher's own licence, which is shown in the app. The
-FAO/INFOODS tables may be used for private, non-commercial purposes only.
+Food-composition data is not part of this licence. The app bundles and/or downloads
+official datasets from their respective publishers (USDA, Health Canada, ANSES, UK OHID,
+Max Rubner-Institut, Swiss FSVO, Norwegian Food Safety Authority, DTU Food, Swedish Food
+Agency, FSANZ, Finnish Institute for Health and Welfare, MEXT, Taiwan FDA and others).
+Every dataset stays under its publisher's own open licence (CC0, CC BY 4.0, OGL, Etalab
+or compatible terms allowing commercial use with attribution), shown in the app.
 
 The exercise illustrations are rendered from the MakeHuman / MPFB base human, which its
 authors release under CC0 (public domain); the illustrations themselves are part of this

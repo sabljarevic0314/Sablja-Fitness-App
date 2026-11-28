@@ -198,8 +198,8 @@ class SettingsView:
                    for label, url in links]
         return card(
             section_title("Support the app", ft.Icons.VOLUNTEER_ACTIVISM),
-            ft.Text("Sablja Fitness App is free, has no ads and never sells your data. If it helps you, "
-                    "a small donation keeps it going."),
+            ft.Text("Sablja Fitness App has no ads, no subscription and never sells your data. If it helps you, "
+                    "a tip supports future updates."),
             ft.Row(buttons, wrap=True, spacing=10) if buttons else hint("Donation links coming soon."),
             ft.TextButton("Star the project on GitHub", icon=ft.Icons.STAR_OUTLINE, url=REPO_URL),
         )
