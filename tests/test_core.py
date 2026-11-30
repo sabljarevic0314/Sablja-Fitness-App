@@ -276,9 +276,9 @@ def test_views_construct(db, width):
     from calorie_app.ui.app import Shell
     sv = SettingsView(ctx)
     sv.title.value = "Calendar colour wrong"
-    with patch("calorie_app.ui.settings._open") as opened, patch("calorie_app.ui.settings._copy_clipboard") as copied:
+    with patch("calorie_app.ui.settings._open") as opened:
         sv._report(None)
-    assert "itch.io" in opened.call_args[0][0] and "Calendar colour wrong" in copied.call_args[0][0]
+    assert "issues/new" in opened.call_args[0][0]
     sv._show_update({"tag": "v9.9.9", "page": "https://example.invalid", "notes": "- new stuff",
                      "asset": {"browser_download_url": "x"}})
     shell = Shell(page, ctx)
