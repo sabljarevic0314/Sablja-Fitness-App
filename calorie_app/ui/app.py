@@ -5,22 +5,13 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 
 import flet as ft
 
-from .. import sources
-from ..config import PROJECT_ROOT
-from ..db import Database
-from .calendar_view import CalendarView
+from ..config import APP_VERSION, DB_PATH, PROJECT_ROOT
+from ..db import Database, bootstrap_from_seed
 from .common import AppContext, apply_theme
-from .fitness import FitnessView
-from .foods import FoodsView
-from .goals import GoalsView
-from .insights import InsightsView
-from .journal import JournalView
-from .onboarding import OnboardingView
-from .settings import SettingsView
-from .today import TodayView
 
 WINDOW_MODES = [
     ("mini", "Mini (phone size)", ft.Icons.PHONE_ANDROID),
@@ -41,6 +32,7 @@ class Shell:
         self.index = 0
         self.wide = ctx.wide
         self.views: list = []
+        self._icon_bytes: bytes | None = None
         self.title = ft.Text(size=20, weight=ft.FontWeight.BOLD)
         self.content = ft.Container(expand=True)
 
@@ -91,31 +83,57 @@ class Shell:
         self.page.update()
 
     # ---- navigation -----------------------------------------------------------------------
+    def get_view(self, index: int):
+        """Lazily import and construct a tab view on first visit (keeps startup fast)."""
+        v = self.views[index]
+        if v is not None:
+            return v
+        if index == 0:
+            from .today import TodayView
+            v = self.today = TodayView(self.ctx)
+        elif index == 1:
+            from .fitness import FitnessView
+            v = self.fitness = FitnessView(self.ctx)
+        elif index == 2:
+            from .calendar_view import CalendarView
+            v = self.calendar = CalendarView(self.ctx, self.open_day, self.open_journal)
+        elif index == 3:
+            from .journal import JournalView
+            v = self.journal = JournalView(self.ctx)
+        elif index == 4:
+            from .insights import InsightsView
+            v = self.insights = InsightsView(self.ctx)
+        elif index == 5:
+            from .goals import GoalsView
+            v = self.goals = GoalsView(self.ctx, self.rerun_setup)
+        elif index == 6:
+            from .foods import FoodsView
+            v = self.foods = FoodsView(self.ctx)
+        else:
+            from .settings import SettingsView
+            v = self.settings = SettingsView(self.ctx, self.rerun_setup)
+        self.views[index] = v
+        return v
+
     def create_views(self) -> None:
-        self.today = TodayView(self.ctx)
-        self.fitness = FitnessView(self.ctx)
-        self.calendar = CalendarView(self.ctx, self.open_day, self.open_journal)
-        self.journal = JournalView(self.ctx)
-        self.insights = InsightsView(self.ctx)
-        self.goals = GoalsView(self.ctx, self.rerun_setup)
-        self.foods = FoodsView(self.ctx)
-        self.settings = SettingsView(self.ctx, self.rerun_setup)  # opened from the gear in the header, not a nav tab
-        self.views = [self.today, self.fitness, self.calendar, self.journal, self.insights, self.goals, self.foods, self.settings]
+        self.views = [None] * (len(NAV) + 1)
+        self.get_view(0)
 
     def refresh_all(self) -> None:
-        for v in self.views:
-            if v not in (self.goals, self.settings):  # don't wipe unsaved edits in the Goals form
+        for i, v in enumerate(self.views):
+            if v is not None and i not in (5, 7):  # don't wipe unsaved edits in Goals / Settings
                 v.refresh()
 
     def open_day(self, d) -> None:
-        self.today.go_to(d)
+        self.get_view(0).go_to(d)
         self.select(0)
 
     def open_journal(self, d) -> None:
-        self.journal.go_to(d)
-        self.select(self.views.index(self.journal))
+        self.get_view(3).go_to(d)
+        self.select(3)
 
     def rerun_setup(self) -> None:
+        from .onboarding import OnboardingView
         self.page.navigation_bar = None
         self.page.floating_action_button = None
         self.page.controls.clear()
@@ -129,7 +147,7 @@ class Shell:
 
     def select(self, index: int) -> None:
         self.index = index
-        self.views[index].refresh()
+        self.get_view(index).refresh()
         self.build()
         self.page.update()
 
@@ -140,7 +158,7 @@ class Shell:
         mode = self.db.get_settings().get("window_mode", "normal")
         self.title.value = NAV[self.index][0] if self.index < len(NAV) else "Settings"
         nav_index = self.index if self.index < len(NAV) else None
-        self.content.content = self.views[self.index].control
+        self.content.content = self.get_view(self.index).control
 
         dark = self.ctx.is_dark
         chrome = [ft.IconButton(ft.Icons.LIGHT_MODE if dark else ft.Icons.DARK_MODE,
@@ -156,9 +174,11 @@ class Shell:
             chrome += [ft.IconButton(ft.Icons.MINIMIZE, tooltip="Minimize", on_click=self._minimize),
                        ft.IconButton(ft.Icons.CROP_SQUARE, tooltip="Maximize", on_click=self._toggle_max),
                        ft.IconButton(ft.Icons.CLOSE, tooltip="Close", on_click=self._close)]
+        if self._icon_bytes is None:
+            self._icon_bytes = (PROJECT_ROOT / "assets" / "icon.png").read_bytes()
         header = ft.Row([
             ft.WindowDragArea(ft.Container(ft.Row([
-                ft.Image(src=(PROJECT_ROOT / "assets" / "icon.png").read_bytes(), width=28, height=28),
+                ft.Image(src=self._icon_bytes, width=28, height=28),
                 self.title], spacing=10), padding=ft.Padding.symmetric(vertical=4)), expand=True),
             *chrome,
         ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
@@ -194,7 +214,7 @@ class Shell:
 
     def open_support(self, e=None) -> None:
         """Settings page, which opens with the 'Support the app' card (donation buttons) at the top."""
-        self.settings.support_first = True
+        self.get_view(len(NAV)).support_first = True
         self.select(len(NAV))
 
     def on_resize(self, e) -> None:
@@ -208,19 +228,22 @@ class Shell:
             self.apply_window_mode("normal")
 
 
-async def download_missing_sources(ctx: AppContext, shell: "Shell") -> None:
+async def download_missing_sources(ctx: AppContext, shell: "Shell", delay: float = 0) -> None:
     """Fetch every downloadable official database that isn't imported yet (each ~1-6 MB), one by one."""
     if os.environ.get("SABLJA_NO_AUTO_DOWNLOAD"):
         return
-    have = dict(ctx.db.foods_by_source())
+    if delay > 0:
+        await asyncio.sleep(delay)
+    from .. import sources
+    have = dict(await asyncio.to_thread(ctx.db.foods_by_source))
     missing = [s for s in sources.SOURCES if s.downloadable and not have.get(s.label)]
     if not missing:
         return
     failed: list[str] = []
 
     def refresh_foods():
-        if shell.views and shell.views[shell.index] is getattr(shell, "foods", None):
-            shell.foods.refresh()
+        if shell.views and shell.index == 6 and shell.views[6] is not None:
+            shell.views[6].refresh()
         ctx.page.update()
 
     for i, src in enumerate(missing, 1):
@@ -241,6 +264,7 @@ async def download_missing_sources(ctx: AppContext, shell: "Shell") -> None:
 
 async def reminder_loop(ctx: AppContext) -> None:
     """Checks the user's reminders every 20 s; shows a Windows notification + an in-app message."""
+    await asyncio.sleep(5)
     from datetime import datetime
 
     from .. import reminders as rem
@@ -262,7 +286,15 @@ async def main(page: ft.Page) -> None:
     page.window.min_width, page.window.min_height = 380, 600
     page.padding = ft.Padding.symmetric(horizontal=12, vertical=8)
 
-    db = Database()
+    bootstrapped = await asyncio.to_thread(bootstrap_from_seed, DB_PATH)
+    try:
+        db = Database()
+    except sqlite3.DatabaseError:
+        if not bootstrapped:
+            raise
+        DB_PATH.unlink(missing_ok=True)
+        bootstrapped = False
+        db = Database()
     settings = db.get_settings()
     apply_theme(page, settings.get("theme", "light"))  # light / dark (night) / system
     file_picker = ft.FilePicker()
@@ -291,7 +323,11 @@ async def main(page: ft.Page) -> None:
     ctx.on_data_changed(shell.refresh_all)
 
     # ---- first run: load the bundled food databases (download USDA if there is no seed) ---
-    if db.food_count() == 0:
+    seeded_now = False
+    if bootstrapped and db.food_count() > 0:
+        db.set_setting("seed_synced_version", APP_VERSION)
+        seeded_now = True
+    elif db.food_count() == 0:
         status = ft.Text("Setting up your food database: ~48,000 foods from official government tables, "
                          "copied from the installer (first start only, a few seconds) ...",
                          text_align=ft.TextAlign.CENTER)
@@ -308,21 +344,29 @@ async def main(page: ft.Page) -> None:
             loop.call_soon_threadsafe(apply)
 
         try:
+            from .. import sources
             await asyncio.to_thread(sources.ensure_seeded, db, progress)
+            if db.food_count() > 0:
+                db.set_setting("seed_synced_version", APP_VERSION)
+                seeded_now = True
         except Exception as err:  # offline etc. - the app still works, user can import later
             ctx.toast(f"Couldn't set up the food databases ({err}). They will be retried from the Foods tab.", error=True)
         page.controls.clear()
 
     page.run_task(reminder_loop, ctx)
-    try:  # housekeeping must never stop the app from opening
-        await asyncio.to_thread(sources.purge_removed_sources, db)  # FAO tables of older versions (non-commercial)
-        added = await asyncio.to_thread(sources.sync_seed, db)  # databases new in this version, from the installer
-        if added:
-            ctx.toast(f"Added {len(added)} new food database(s): {', '.join(added)}")
-    except Exception as err:
-        ctx.toast(f"Couldn't add the new food databases ({err}). Your data is fine.", error=True)
-    page.run_task(download_missing_sources, ctx, shell)  # anything not in the seed, in the background
+    if not seeded_now and settings.get("seed_synced_version") != APP_VERSION:
+        try:  # housekeeping must never stop the app from opening
+            from .. import sources
+            await asyncio.to_thread(sources.purge_removed_sources, db)  # FAO tables of older versions (non-commercial)
+            added = await asyncio.to_thread(sources.sync_seed, db)  # databases new in this version, from the installer
+            db.set_setting("seed_synced_version", APP_VERSION)
+            if added:
+                ctx.toast(f"Added {len(added)} new food database(s): {', '.join(added)}")
+        except Exception as err:
+            ctx.toast(f"Couldn't add the new food databases ({err}). Your data is fine.", error=True)
+    page.run_task(download_missing_sources, ctx, shell, 3)  # anything not in the seed, in the background
     if settings.get("onboarded") != "1":
+        from .onboarding import OnboardingView
         page.add(OnboardingView(ctx, shell.after_setup).control)
         page.update()
         return
@@ -338,7 +382,7 @@ async def main(page: ft.Page) -> None:
         if name in names:
             sub, _, ex_key = sub.partition(":")
             if sub and name == "Fitness":
-                shell.fitness.tab = sub
+                shell.get_view(1).tab = sub
             shell.select(names.index(name))
             if ex_key:  # e.g. Fitness:weights:bench_press opens that exercise
                 from ..lifting import BY_KEY
@@ -346,4 +390,7 @@ async def main(page: ft.Page) -> None:
                 open_exercise(ctx, BY_KEY[ex_key])
                 page.update()
     else:
-        page.run_task(shell.settings.check_updates)  # silent, at most once a day
+        async def _check_updates_later() -> None:
+            await asyncio.sleep(4)
+            await shell.get_view(len(NAV)).check_updates()
+        page.run_task(_check_updates_later)  # silent, at most once a day

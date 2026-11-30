@@ -17,8 +17,6 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-import httpx
-
 from .config import (APP_VERSION, DATA_DIR, DB_PATH, GITHUB_API, REPO_URL, UPDATE_ASSET,
                      UPDATE_REGISTRY_KEY)
 
@@ -57,6 +55,7 @@ def is_installed() -> bool:
 
 def fetch_latest_release() -> dict:
     """Latest public GitHub release as {tag, page, notes, asset}. Blocking - run in a thread."""
+    import httpx
     r = httpx.get(GITHUB_API, headers=_UA, timeout=12, follow_redirects=True)
     r.raise_for_status()
     j = r.json()
@@ -85,6 +84,7 @@ def download_installer(info: dict, progress=None) -> Path:
     h = hashlib.sha256()
     total, done = int(asset.get("size") or 0), 0
     try:
+        import httpx
         with httpx.stream("GET", url, headers=_UA, timeout=120, follow_redirects=True) as r:
             r.raise_for_status()
             with open(part, "wb") as f:

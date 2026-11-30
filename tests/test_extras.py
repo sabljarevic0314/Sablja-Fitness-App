@@ -252,3 +252,27 @@ def test_seed_readable_from_write_protected_folder(db, tmp_path):
         fresh.close()
     finally:
         subprocess.run(["icacls", str(folder), "/remove:d", user], capture_output=True)
+
+
+def test_bootstrap_from_seed(tmp_path):
+    from calorie_app.db import bootstrap_from_seed
+
+    seed_path = tmp_path / "seed.db"
+    seed = Database(seed_path)
+    seed.execute("INSERT INTO foods(name, source, source_code, kcal, protein, carbs, fat) "
+                 "VALUES ('Oats', 'USDA SR Legacy', 'U1', 389, 17, 66, 7)")
+    seed.close()
+    # Clean rollback-journal seed like tools/build_seed.py produces
+    import sqlite3
+    con = sqlite3.connect(seed_path)
+    con.execute("PRAGMA journal_mode = DELETE")
+    con.close()
+
+    target = tmp_path / "user" / "app.db"
+    assert bootstrap_from_seed(target, seed_path) is True
+    app_db = Database(target)
+    assert app_db.food_count() == 1
+    assert app_db.search_foods("Oats")[0].name == "Oats"
+    # Existing DB must never be overwritten
+    assert bootstrap_from_seed(target, seed_path) is False
+    app_db.close()
