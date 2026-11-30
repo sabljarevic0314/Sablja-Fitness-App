@@ -1,6 +1,6 @@
 [project]
 name = "sablja-fitness-app"
-version = "1.2.0"
+version = "1.2.1"
 description = "Windows calorie counter and fitness guide built on official food-composition databases"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,7 +19,7 @@ org = "com.sablja"
 [tool.flet.app]
 path = "."
 module = "main"
-exclude = ["data", "tests", "tools", "installer", "dist", "docs", ".vscode", ".pytest_cache", "CLAUDE.md", "GEMINI.md", "README.md", "assets/bodymap/reference.png"]
+exclude = ["data", "tests", "tools", "installer", "dist", "docs", ".vscode", ".pytest_cache", ".agents", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "assets/bodymap/reference.png"]
 
 # Shown by the packaged app while Python starts (otherwise the window stays blank). The first start after
 # installing is the slow one: Windows Defender scans the ~1,900 new files before they may load.

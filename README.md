@@ -53,7 +53,7 @@ ISCC.exe installer/setup.iss            # -> dist/SabljaFitnessApp-Setup.exe
 
 ## Support the app
 
-Sablja Fitness App has no ads and no subscription. Available on [itch.io](https://sabljarevic.itch.io/sablja-fitness-app); you can also support development on
+Sablja Fitness App is free, has no ads and no subscription. If it helps you, you can support development on
 [Ko-fi](https://ko-fi.com/sabljarevic) - or use the heart button in the app.
 
 ## Bugs & ideas
@@ -62,7 +62,7 @@ Use Settings -> *Report a bug / request a feature* in the app, or open an [issue
 
 ## Licence
 
-Proprietary, personal non-commercial use only - see [LICENSE](LICENSE).
+Free for personal, non-commercial use (proprietary) - see [LICENSE](LICENSE).
 
 ## Data licences
 

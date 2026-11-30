@@ -12,7 +12,7 @@ Offline calorie counter and workout guide for Windows - official food data, Adap
 - Kind of project: Downloadable
 - Classification: Tools
 - Release status: Released
-- Pricing: Paid (set your price on itch.io)
+- Pricing: Free / pay what you want (donations)
 - Uploads: SabljaFitnessApp-Setup.exe (and/or SabljaFitnessApp-Portable.zip), tick "Windows"
 - Tags: calorie-counter, fitness, nutrition, workout, weight-loss, diet, gym, health, offline, windows
 - AI disclosure: answer honestly (the code was written with AI help)
@@ -55,8 +55,8 @@ Windows may show "Windows protected your PC" because the installer isn't code-si
 Newer versions install from inside the app: Settings (gear icon) > Check for updates.
 
 **Support**
-No ads, no subscription, one-time purchase. Thank you for supporting independent software!
+Sablja Fitness App is free, with no ads and no subscription. If it helps you, you can leave a tip here or on Ko-fi (https://ko-fi.com/sabljarevic).
 
-Found a bug or have an idea? Use Settings > Report a bug / request a feature inside the app.
+Found a bug or have an idea? Use Settings > Report a bug / request a feature inside the app, or open an issue on GitHub (https://github.com/sabljarevic0314/Sablja-Fitness-App/issues).
 
-*Proprietary licence - for personal, non-commercial use.*
+*Free for personal, non-commercial use (proprietary licence).*

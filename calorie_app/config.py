@@ -11,9 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 APP_NAME = "Sablja Fitness App"
 LEGACY_APP_NAME = "Sablja Calorie Counter"   # name up to v1.0.0; its data folder is moved on first start
 EXE_NAME = "sablja-fitness-app.exe"         # = pyproject name; installer/setup.iss AppExe
-APP_VERSION = "1.2.0"
-ITCH_URL = "https://sabljarevic.itch.io/sablja-fitness-app"
-VERSION_URL = "https://gist.githubusercontent.com/sabljarevic0314/cc631a2e9fca2314ae47d752f7635a7a/raw/version.json"
+APP_VERSION = "1.2.1"
 REPO_URL = "https://github.com/sabljarevic0314/Sablja-Fitness-App"
 GITHUB_API = "https://api.github.com/repos/sabljarevic0314/Sablja-Fitness-App/releases/latest"
 UPDATE_ASSET = "SabljaFitnessApp-Setup.exe"  # fixed asset name the updater looks for in each release
