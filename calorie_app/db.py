@@ -252,6 +252,28 @@ def _iso(d: date | str) -> str:
     return d if isinstance(d, str) else d.isoformat()
 
 
+def bootstrap_from_seed(db_path: Path = DB_PATH, seed_path: Path | None = None) -> bool:
+    """On a fresh install (no app.db yet), copy the pre-built seed DB directly into place.
+    Avoids creating an empty DB, copying the seed to %TEMP%, and inserting ~48,500 foods row by row."""
+    import os
+    import shutil
+
+    from .config import SEED_PATH
+
+    seed = Path(seed_path) if seed_path is not None else SEED_PATH
+    if db_path.exists() or not seed.is_file():
+        return False
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = db_path.with_suffix(db_path.suffix + ".init")
+    try:
+        shutil.copyfile(seed, tmp)
+        os.replace(tmp, db_path)
+        return True
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
+
+
 class Database:
     """Thin wrapper around one SQLite connection. Safe to share between Flet handler threads."""
 
