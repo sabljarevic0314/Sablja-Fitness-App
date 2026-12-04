@@ -1,8 +1,8 @@
 ---
 name: release
 description: >-
-  Use this skill ONLY when the user explicitly asks to package, build the Windows installer/portable zip,
-  cut a release, update the version gist, or prepare itch.io / Winget updates for Sablja Fitness.
+  Use this skill ONLY when the user explicitly asks to package, build the Windows installer/portable zip or Android APK,
+  build the MSIX, cut a release, or prepare itch.io / Microsoft Store / Winget updates for Sablja Fitness.
 ---
 
 # Sablja Fitness — Packaging & Release Checklist
@@ -34,6 +34,18 @@ description: >-
   & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "/DBuildDir=..\build\windows_release" "installer\setup.iss"
   ```
 - Create `dist/SabljaFitnessApp-Portable.zip` from `build/windows_release` if publishing portable archive alongside Setup.
+
+- Microsoft Store: after the Windows build, `.venv\Scripts\python installer\build_msix.py` packages `build/windows_release` into an unsigned `.msix` (version read from `pyproject.toml`).
+
+## Android APK
+- First build downloads the JDK + Android SDK (several GB) and accepts SDK licences: get the user's OK first.
+  ```powershell
+  $env:PYTHONUTF8 = "1"
+  .venv\Scripts\python -m flet.cli build apk --module-name mobile_main --arch arm64-v8a --yes --no-rich-output -o build/apk *> build\apk.log
+  ```
+- Gradle failing with `Unable to establish loopback connection`: `mkdir ~\.gradle\tmp`, then set `$env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$HOME\.gradle\tmp"` before building.
+- Test builds are signed with this PC's debug key. A different key later means uninstall first (erases app data): back up inside the app beforehand. Keep a release keystore outside the repo.
+- Bump `--build-number` for every APK installed over an older one once releases start.
 
 ## 3. Smoke-Test Packaged Build
 - Launch **without** `VIRTUAL_ENV` set in the environment (an active venv variable can hang the packaged exe on a blank window).

@@ -18,7 +18,7 @@ First match wins, rendered on white cards (`PAPER_TEXT` captions) in both Light 
 - **Files:**
   - `tools/blender/rig3d.py` — 3D posing & IK solver
   - `tools/blender/equipment3d.py` — 3D bars, plates, dumbbells, benches, racks, cables, machines
-  - `tools/blender/exercises3d.py` —81 KB! **Never read whole**; grep `def <exercise_key>` or `<exercise_key>` first and read ±50 lines. Defines camera `az/el` + 3 step functions `(P, E)`.
+  - `tools/blender/exercises3d.py` — 84 KB! **Never read whole**; grep `def <exercise_key>` or `<exercise_key>` first and read ±50 lines. Defines camera `az/el` + 3 step functions `(P, E)`.
   - `tools/blender/render_exercises.py` — Toon shading + Freestyle inner contours + floor disc
   - `tools/blender/shrink.py` — Compresses rendered PNGs into `assets/exercises3d/`
 
@@ -28,7 +28,7 @@ First match wins, rendered on white cards (`PAPER_TEXT` captions) in both Light 
    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python tools/blender/render_exercises.py -- <key1> <key2> --exact --out C:/Temp/ex_check
    ```
 2. Check stdout for `PROBLEMS` warnings (unreachable grip/IK).
-3. **Visually inspect** the rendered `<key>_0.png`, `<key>_1.png`, `<key>_2.png` with `read_file` before replying to the user: verify limbs aren't twisted/clipped, hands grip the bar/handles, and arms stay visible over the torso.
+3. **Visually inspect** the rendered `<key>_0.png`, `<key>_1.png`, `<key>_2.png` with the Read tool before replying to the user: verify limbs aren't twisted/clipped, hands grip the bar/handles, and arms stay visible over the torso.
 4. Once clean, render to the real target and run shrink:
    ```powershell
    "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --python tools/blender/render_exercises.py -- <key1> <key2> --exact
@@ -37,5 +37,5 @@ First match wins, rendered on white cards (`PAPER_TEXT` captions) in both Light 
 
 ## 2D Poses & Body Map
 - **2D poses (`figure.py`):** Side view faces right; angles absolute (`0` down, `90` forward, `180` up). Use IK targets (`hand=`, `ankle=`, `abend`/`kbend`) when bar path matters; lateral movements use `view="front"` or `"back"`.
-- **Verify 2D poses:** `.venv\Scripts\python tools/preview_figures.py C:/Temp/fig_check <filter>` + `.venv\Scripts\python -m pytest -q tests/test_fitness.py` (verifies joints stay on canvas), then inspect the generated sheet PNG via `read_file`.
+- **Verify 2D poses:** `.venv\Scripts\python tools/preview_figures.py C:/Temp/fig_check <filter>` + `.venv\Scripts\python -m pytest -q tests/test_fitness.py` (verifies joints stay on canvas), then inspect the generated sheet PNG with the Read tool.
 - **Body map (`bodymap.py`, `tools/build_bodymap.py`):** Built from `assets/bodymap/` (`ink.png`, `labels.png`, `mask.png`, `region_classes.txt`). `assets/bodymap/reference.png` is excluded from packaged builds.

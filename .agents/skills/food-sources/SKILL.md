@@ -9,7 +9,7 @@ description: >-
 
 ## Ground Rules
 1. **Official sources only** in `calorie_app/sources/`: government or university food-composition tables. No crowdsourced DBs (Open Food Facts, MyFitnessPal, Nutritionix). Every food row stores `source` + `source_code` and displays attribution in UI (`sources.SOURCES`).
-2. **Commercial-use license mandatory** (app is sold on itch.io): only CC0, OGL, Etalab, CC BY 4.0, or explicit commercial-permitted tables may be registered.
+2. **Commercial-use license mandatory** (app is distributed with donations and through stores): only CC0, OGL, Etalab, CC BY 4.0, or explicit commercial-permitted tables may be registered.
    - FAO/INFOODS tables (`SMILING`, `Bangladesh INFS`, `WAFCT`) are non-commercial and were removed; `sources.purge_removed_sources()` purges them from old installs on startup while preserving historical log snapshots.
 3. **Seed bundling (`seed/foods_seed.db`):**
    - Built via `.venv\Scripts\python tools/build_seed.py` from `data/raw/<key>/` (raw files are never redistributed).
