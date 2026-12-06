@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+IS_ANDROID = sys.platform == "android"
+if IS_ANDROID and os.environ.get("FLET_APP_STORAGE_TEMP"):
+    tempfile.tempdir = os.environ["FLET_APP_STORAGE_TEMP"]  # the app's own cache folder
 
 APP_NAME = "Sablja Fitness App"
 LEGACY_APP_NAME = "Sablja Calorie Counter"   # name up to v1.0.0; its data folder is moved on first start
@@ -26,6 +30,8 @@ DONATE_URL = next((url for _, url in DONATE_LINKS if url), "")
 
 
 def _default_data_dir() -> Path:
+    if IS_ANDROID:  # the app's private storage: kept across APK updates, deleted on uninstall
+        return Path(os.environ.get("FLET_APP_STORAGE_DATA") or Path.home()) / APP_NAME
     # Packaged build (`flet build windows`): the Flutter host starts Python with FLET_APP_STORAGE_DATA set
     # and the program folder is read-only, so keep user data in %LOCALAPPDATA%. Dev checkout: ./data.
     if os.environ.get("FLET_APP_STORAGE_DATA") or getattr(sys, "frozen", False):

@@ -2,7 +2,7 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sabljarevic)
 
-Calorie counter, food diary and fitness guide for Windows - no ads, no subscription, no account, your data stays on your PC.
+Calorie counter, food diary and fitness guide for Windows (Android test build in progress) - no ads, no subscription, no account, your data stays on your PC.
 Built on **official food-composition databases only**
 (USDA, Canadian Nutrient File, Ciqual, CoFID, BLS Germany, Swiss, Nordic, Australian, MEXT, Taiwan FDA
 and more - 48,000+ foods from 12+ countries).
@@ -50,6 +50,15 @@ Requires the Flutter SDK, Visual Studio Build Tools (C++ desktop workload) and I
 .venv/Scripts/flet build windows        # -> build/windows/
 ISCC.exe installer/setup.iss            # -> dist/SabljaFitnessApp-Setup.exe
 ```
+
+Android APK (test build; needs no Visual Studio):
+
+```bash
+.venv/Scripts/flet build apk --module-name mobile_main --arch arm64-v8a   # -> build/apk/
+```
+
+The Android app has its own phone-first screens (same food data and calculations) but no reminders or in-app updater yet, and does not sync with the PC - move data with
+More -> *Back up everything* / *Restore a backup*.
 
 ## Support the app
 
