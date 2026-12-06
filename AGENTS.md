@@ -18,7 +18,7 @@ Dev env vars (`$env:NAME="..."`): `SABLJA_DATA_DIR`, `SABLJA_NO_AUTO_DOWNLOAD=1`
 
 ## File Map
 - `main.py` -> `calorie_app/ui/app.py` (Shell: window modes, `NavigationRail` wide >=1000px / `NavigationBar` narrow, setup wizard, seeding)
-- `mobile_main.py` -> `calorie_app/mobile/` (`app.py` `PhoneShell` reuses `Shell`; `views.py` phone Foods/Settings) — Android entry point
+- `mobile_main.py` -> `calorie_app/mobile/` — Android phone app (see Android below)
 - `calorie_app/config.py` — `IS_ANDROID`, paths (`SABLJA_DATA_DIR` / `%LOCALAPPDATA%\Sablja Fitness App` / Android app storage), `APP_VERSION`, meals, `REPO_URL`, `GITHUB_API`, `DONATE_LINKS` (Ko-fi)
 - `calorie_app/db.py` — Schema + `PRAGMA user_version` migrations + queries
 - `calorie_app/nutrition.py` — Mifflin-St Jeor BMR/TDEE, `adaptive_tdee`, `classify_day` (diverging), `day_score` (0–100: kcal 70 + water 20 + weigh-in 10), EMA weight trend (`alpha=0.1`)
@@ -35,12 +35,13 @@ Dev env vars (`$env:NAME="..."`): `SABLJA_DATA_DIR`, `SABLJA_NO_AUTO_DOWNLOAD=1`
 - **Targets & Calendar:** `ctx.current_targets()` snapshots today into `daily_targets` (floor 1500 m / 1200 f unless manual override; rate ±1 kg/wk). Calendar colors: green ±10%, amber +10–20%, red >+20%, light blue -10–30%, dark blue + warning <-30%; Today = outline only. `db.exercise_credit()` adds net `(MET-1)*kg*h` only for rows with `in_budget=1`.
 - **Themes:** Light (teal) + Night (`#101010` bg, `#1B1B1B` cards, `#EDEDED` text, `#FF8A1F` orange accent). Always use `ON_ACCENT` (never raw `WHITE`) on `ACCENT` (`ft.Colors.PRIMARY`), and keep exercise/bodymap art on white cards (`PAPER_TEXT`) in both themes.
 
-## Android (same codebase)
-- Goal is a compact **phone-first redesign**, not the Windows UI ported; desktop views reused in `mobile/` are interim.
-- Branch on `config.IS_ANDROID` (read through the module so tests can patch it). No window controls, reminders or updater there.
-- Top-level controls go through `add_screen()` (SafeArea). Open links with `ctx.open_url()`, never `webbrowser`.
-- Saving files needs `save_file(src_bytes=...)` (see `FoodsView._export`); pickers can't filter by `.db`/`.tsv`.
-- User data is private app storage: uninstalling (or changing the signing key) erases it.
+## Android (separate screens, shared logic)
+- Phone app = `mobile_main.py` -> `calorie_app/mobile/` (5 tabs: Today, Lifting, Cardio, Progress, More; other pages pushed as `ft.View`s, phone back pops them). **Never edit `calorie_app/ui/` for phone needs** — the Windows app stays as released; subclass or wrap instead (`mobile/views.py`).
+- Phone-first design: compact `mobile/kit.py` building blocks (type scale 20/16/15/13/11, 44 px touch targets, chips scroll and never wrap), step-by-step logging, main action at the bottom. Mockup: claude.ai artifact "Sablja Fitness phone redesign mockup". Phone-native: Today (+ meal page), Log food/activity, Lifting, Cardio, exercise sets, program, library, Progress (+ day summary), More. Open work: `docs/phone_qa_checklist.md`. Journal, Goals, Foods & data, Insights and setup still reuse desktop views via `mobile/views.py` (interim).
+- `config.IS_ANDROID` only picks the data folder (private app storage: uninstalling or a new signing key erases it). Links: `ft.UrlLauncher`, never `webbrowser`. Saving files needs `save_file(src_bytes=...)`; pickers can't filter by `.db`/`.tsv` (`PhonePicker`).
+- **Test it yourself before the user does:** `tools\phone_preview.py` (needs `pip install flet-web==1.1.2`; `.claude/launch.json` "phone-preview", port 8555, own data in `build\preview_data`) serves the phone app to the browser pane at 390×844 — tap through every changed screen and judge it as a user. Restart the server after code changes. `tests/test_mobile.py` runs Flet's own field validation on every screen (the checks a real `page.update()` does).
+- Then the phone: `adb install -r build\apk\sablja-fitness-app.apk`, `adb exec-out screencap -p > shot.png`; this phone blocks `adb input` taps. Build with `--exclude build data tests tools installer dist docs .vscode .pytest_cache .agents .claude AGENTS.md CLAUDE.md CHANGELOG.md README.md PRIVACY.md assets/bodymap/reference.png` (`--exclude` replaces pyproject's list; `build/` must be excluded or preview data ships).
+- Flet traps: never rebuild the container of a TextField the user is typing in (focus is lost, the phone keyboard closes) — update other controls in place; never swap in a new scrolling Column after the first render (renders blank) — use `kit.Frame`; never pass `opacity=None`; `\b` inside a Python heredoc becomes a backspace.
 
 ## Flet 1.1.2 Gotchas
 - `ft.run(main)`; dialogs via `page.show_dialog()` / `page.pop_dialog()` (`SnackBar` is a dialog); `FilePicker` in `page.services` (`await fp.pick_files()`).

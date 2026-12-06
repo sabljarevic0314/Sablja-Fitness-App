@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "phone-preview",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["tools/phone_preview.py"],
+      "port": 8555
+    },
+    {
+      "name": "debug-ui",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["build/debug_ui.py"],
+      "port": 8556
+    }
+  ]
+}
