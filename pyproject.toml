@@ -16,6 +16,13 @@ company = "Sablja"
 copyright = "Copyright (C) 2026 Sablja"
 org = "com.sablja"
 
+# Phone only: reminders that arrive with the app closed. Must match the flet version above.
+[tool.flet.android]
+dependencies = ["flet-notifications==1.1.2"]
+
+[tool.flet.android.permission]
+"android.permission.POST_NOTIFICATIONS" = true
+
 [tool.flet.app]
 path = "."
 module = "main"

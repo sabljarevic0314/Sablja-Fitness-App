@@ -260,7 +260,8 @@ def test_fitness_progress_more(shell, ctx):
     ex._save()
     assert ctx.db.sets_for("bench_press")
     fit.refresh()
-    assert fit._progress() is not None
+    from calorie_app import training
+    assert training.this_week(ctx.db, date.today())
     shell.tab(0)._pick_day()
     assert p._streak() >= 0
     assert len(shell.stack) == 9
@@ -296,71 +297,160 @@ def test_photo_pick_opens_gallery():
     assert seen["file_type"] == ft.FilePickerFileType.IMAGE and "allowed_extensions" not in seen
 
 
-def test_my_own_workouts(shell, ctx):
-    from datetime import date as _d
-    from calorie_app.mobile import my_workouts as mw
-    from calorie_app.mobile.my_workouts import ExercisePicker, WorkoutEditor
-    ed = WorkoutEditor(ctx)
-    shell.push(ed)
-    ed.name.value = "Push day"
-    ed._on_name(type("E", (), {"control": ed.name})())
-    ed._toggle_day(_d.today().weekday())
-    ed._add()
-    picker = shell.stack[-1]
-    assert isinstance(picker, ExercisePicker)
-    picker.query = "bench"
-    picker._fill()
-    picker._pick("bench_press")
-    assert shell.stack[-1] is ed and ed.w["items"][0][0] == "bench_press"
-    ed._add()
-    shell.stack[-1]._create()
-    dlg = ctx.page.dialogs[-1]
-    dlg.content.controls[0].value = "Landmine press"
-    dlg.actions[-1].on_click(None)          # Add -> picked straight into the workout
-    assert len(ed.w["items"]) == 2 and ed.w["items"][1][0].startswith("my_")
-    ed._edit_sets(1)
-    ctx.page.dialogs[-1].content.value = "4x8"
+def test_personal_records(shell, ctx):
+    from calorie_app import records
+    from calorie_app.mobile.records_screen import RecordForm, RecordsScreen
+    for weight, reps in (("80", "3"), ("85,5", "1"), ("", "20")):
+        form = RecordForm(ctx)
+        shell.push(form)
+        form._chosen("bench_press")
+        form.weight.value, form.reps.value = weight, reps
+        check_tree(form.control)
+        form._save()
+    assert not shell.stack and len(records.load(ctx.db)) == 3
+    best, n = records.best(records.load(ctx.db))[0]
+    assert n == 3 and records.value_text(best, False) == "85.5 kg × 1"
+    bad = RecordForm(ctx, "bench_press")
+    bad._save()
+    assert bad.error.value and len(records.load(ctx.db)) == 3
+    check_tree(RecordsScreen(ctx).control)
+    detail = RecordsScreen(ctx, "bench_press")
+    check_tree(detail.control)
+    detail._delete(best)
     ctx.page.dialogs[-1].actions[-1].on_click(None)
-    assert ed.w["items"][1][1] == "4 × 8"
-    ed._move(1, -1)
-    assert ed.w["items"][0][0].startswith("my_")
+    assert len(records.load(ctx.db)) == 2
+
+
+def test_phone_reminders(shell, ctx):
+    from datetime import datetime
+    from unittest.mock import AsyncMock
+    from calorie_app.mobile import notify
+    from calorie_app.mobile.reminders_card import ReminderForm, reminders_card
+    now = datetime(2026, 12, 17, 18, 0)                   # a Thursday
+    assert notify.next_time(3, "18:00", now) == datetime(2026, 12, 24, 18, 0)
+    assert notify.next_time(4, "07:30", now) == datetime(2026, 12, 18, 7, 30)
+    form = ReminderForm(ctx)
+    shell.push(form)
+    check_tree(form.control)
+    form._save()
+    r = ctx.db.reminders()[0]
+    assert r["title"] == "Cardio time" and r["days"] == "024" and not shell.stack
+    check_tree(reminders_card(ctx))
+    ctx.page.platform, ctx.page.web = ft.PagePlatform.ANDROID, False
+    ctx.notifications = AsyncMock()
+    pytest.importorskip("flet_notifications")
+    asyncio.run(notify.sync(ctx, ask=True))
+    assert ctx.notifications.schedule.await_count == 3
+    ctx.db.save_reminder(r["id"], r["title"], r["time"], r["days"], False)
+    ctx.notifications.schedule.reset_mock()
+    asyncio.run(notify.sync(ctx))
+    assert ctx.notifications.schedule.await_count == 0
+    assert ctx.notifications.cancel_all_pending.await_count == 2
+
+
+def test_builtin_program_weeks_and_swaps(shell, ctx):
+    from datetime import date as _d
+    from calorie_app import training
+    ctx.db.set_setting("lifting_program", "full_body")
+    a = training.program_week(ctx.db, "A")
+    b = training.program_week(ctx.db, "B")
+    assert [x is None for x in a] == [x is None for x in b]
+    day = next(i for i, x in enumerate(a) if x)
+    assert [k for k, _ in a[day].items] != [k for k, _ in b[day].items]          # week B rotates exercises
+    assert training.week_letter(_d(2024, 1, 8)) != training.week_letter(_d(2024, 1, 15))
+    monday = training.monday_of(_d.today())
+    d = monday + timedelta(days=day)
+    letter_week = training.program_week(ctx.db, training.week_letter(d))
+    training.swap_exercise(ctx.db, d, day, 0, "push_up")
+    assert training.program_week(ctx.db, training.week_letter(d))[day].items[0][0] == "push_up"
+    assert training.swap_count(ctx.db) == 1
+    training.reset_swaps(ctx.db)
+    assert training.program_week(ctx.db, training.week_letter(d)) == letter_week
+    rest = next(i for i, x in enumerate(a) if x is None)
+    training.swap_days(ctx.db, _d.today(), day, rest)                           # this week only
+    plan = training.week_plan(ctx.db, _d.today())
+    assert plan[rest][0] == day and plan[day][1] is None
+    assert training.week_plan(ctx.db, _d.today() + timedelta(days=7))[day][0] == day
+
+
+def test_lifting_tab_ticks_and_prs(shell, ctx):
+    from datetime import date as _d
+    from calorie_app import training
+    ctx.db.set_setting("lifting_program", "full_body")
+    plan = training.week_plan(ctx.db, _d.today())
+    lift = shell.tab(1)
+    today = _d.today().weekday()
+    i = today if plan[today][1] else next(n for n, (_, x) in enumerate(plan) if x)
+    if plan[today][1] is None:                     # make today a training day for the test
+        lift._swap(i, today)
+    lift._select(today)
+    check_tree(lift.control)
+    key = training.week_plan(ctx.db, _d.today())[today][1].items[0][0]
+    old = _d.today() - timedelta(days=8)
+    ctx.db.save_sets(old, key, [(50, 5)])
+    from calorie_app import lifting as lf
+    e = lf.BY_KEY[key]
+    dr = lift._draft(_d.today(), e, "3 × 5")
+    dr["sets"], dr["reps"], dr["kg"] = "3", "5", "60"
+    lift._tick(_d.today(), e, "3 × 5", False)
+    assert len(ctx.db.sets_for(key, _d.today())) == 3
+    week = training.this_week(ctx.db, _d.today())
+    assert week[0]["key"] == key and week[0]["pr"] and week[0]["sets"] == 3
+    check_tree(lift.control)
+    lift._tick(_d.today(), e, "3 × 5", True)        # untick removes the sets
+    assert not ctx.db.sets_for(key, _d.today())
+    day = training.week_plan(ctx.db, _d.today())[today][1]
+    items = [(i, lf.BY_KEY[k], s) for i, (k, s) in enumerate(day.items) if k in lf.BY_KEY]
+    assert _d.today().isoformat() not in training.done_days(ctx.db)   # logging sets doesn't mark the day
+    lift._mark_day(_d.today(), items, False)                      # Mark day done
+    assert all(ctx.db.sets_for(e.key, _d.today()) for _, e, _ in items)
+    assert _d.today().isoformat() in training.done_days(ctx.db)
+    check_tree(lift.control)
+    lift._mark_day(_d.today(), items, True)                       # undo: mark off, sets kept
+    assert _d.today().isoformat() not in training.done_days(ctx.db) and ctx.db.sets_for_day(_d.today())
+    lift._swap_day()
+    ctx.page.dialogs[-1].content.controls[0].on_click(None)
+    lift._swap_exercise(_d.today(), 0, 0, e)
+    picker = shell.stack[-1]
+    assert picker.group == e.group
+    check_tree(picker.control)
+    shell.close_all()
+
+
+def test_own_program_editor(shell, ctx):
+    from datetime import date as _d
+    from calorie_app import training
+    from calorie_app.mobile.own_program import DayEditor, ProgramEditor
+    ctx.db.set_setting("my_workouts", '[{"id":"x","name":"Old","days":[2],"items":[["bench_press","3 × 8"]]}]')
+    ctx.db.set_setting("lifting_program", "custom")
+    assert training.title(ctx.db) == "My workouts"                          # earlier workouts carried over
+    ed = ProgramEditor(ctx)
+    shell.push(ed)
+    ed.name.value = "Split"
+    ed._on_name(type("E", (), {"control": ed.name})())
+    ed._edit_day(0)
+    day = shell.stack[-1]
+    assert isinstance(day, DayEditor)
+    day._set_name("Legs")
+    day._added("back_squat")
+    day._done()
+    ed._set_biweekly("2")
+    assert ed.p["weeks"][1][0]["name"] == "Legs"                            # week B starts as a copy
+    ed._set_week("1")
+    ed._edit_day(4)
+    day = shell.stack[-1]
+    day._set_name("Arms")
+    day._added("db_curl")
+    check_tree(day.control)
+    day._done()
     check_tree(ed.control)
     ed._save()
-    assert mw.workouts(ctx)[0]["name"] == "Push day" and not shell.stack
-    ctx.db.set_setting("lifting_program", mw.CUSTOM)
-    lift = shell.tab(1)
-    lift.refresh()
-    check_tree(lift.control)
-    title, _, days, schedule = lift._plan()
-    assert title == "My own workouts" and schedule[_d.today().weekday()] == 0
-    own = mw.exercise(ctx, ed.w["items"][0][0])
-    lift._open(own, "4 × 8")                 # your own exercise: sets screen without pictures
-    ex = shell.stack[-1]
-    check_tree(ex.control)
-    ex.sets[0][0].value = "20"
-    ex._save()
-    assert ctx.db.sets_for(own.key)
-    lift.refresh()
-    assert lift._progress() is not None
-
-
-def test_week_day_screen_and_swap(shell, ctx):
-    from calorie_app.mobile import my_workouts as mw
-    from calorie_app.mobile.day_screen import DayScreen
-    from calorie_app.mobile.fitness import current_plan, swap_days
-    ctx.db.set_setting("lifting_program", "push_pull_legs")
-    lift = shell.tab(1)
-    lift.refresh()
-    check_tree(lift.control)
-    before = current_plan(ctx)[3]
-    a, b = next(i for i, x in enumerate(before) if x is not None), next(i for i, x in enumerate(before) if x is None)
-    shell.push(DayScreen(ctx, a))
-    check_tree(shell.stack[-1].control)
-    swap_days(ctx, a, b)
-    after = current_plan(ctx)[3]
-    assert after[b] == before[a] and after[a] is None
-    ctx.db.set_setting("lifting_program", mw.CUSTOM)   # custom: an empty day offers to add exercises
-    shell.stack[-1].refresh()
-    check_tree(shell.stack[-1].control)
-    swap_days(ctx, 0, 1)
-    shell.close_all()
+    assert training.title(ctx.db) == "Split" and not shell.stack
+    b = training.program_week(ctx.db, "B")
+    assert b[0].name == "Legs" and b[4].name == "Arms" and training.program_week(ctx.db, "A")[4] is None
+    shell.tab(1).refresh()
+    check_tree(shell.tab(1).control)
+    from calorie_app.mobile.program_screen import LibraryScreen, ProgramScreen
+    prog = ProgramScreen(ctx)
+    check_tree(prog.control)
+    check_tree(LibraryScreen(ctx).control)

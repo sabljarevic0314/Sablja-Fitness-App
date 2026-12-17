@@ -10,6 +10,7 @@ import flet as ft
 from .. import exercise as ex
 from ..ui.common import AppContext
 from . import kit
+from .reminders_card import reminders_card
 
 
 class CardioScreen:
@@ -42,6 +43,7 @@ class CardioScreen:
             body.append(kit.muted("Log again", weight=ft.FontWeight.W_600))
             body.append(kit.chips([kit.chip(ex.BY_KEY[k].name, on_click=lambda e, k=k: self._log(k), icon=ft.Icons.ADD)
                                    for k in usual[:8]]))
+        body.append(reminders_card(self.ctx))
         rows = [self._row(r) for r in recent[:40]]
         body.append(kit.list_card(rows, "Logged workouts") if rows else
                     kit.card(kit.empty_note("No workouts yet. Tap 'Log activity' - walking, running, cycling, "

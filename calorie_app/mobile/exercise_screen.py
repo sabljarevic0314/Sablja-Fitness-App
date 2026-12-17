@@ -9,6 +9,7 @@ import flet as ft
 
 from .. import exercise as ex_mod
 from .. import lifting as lf
+from .. import records, training
 from ..bodymap import H as BODY_H, W as BODY_W
 from ..ui.common import PAPER_TEXT, AppContext
 from ..ui.sets import default_sets, e1rm, progression_suggestion, session_best, summary
@@ -27,10 +28,11 @@ def _num(value: str | None) -> float:
 
 
 class ExerciseScreen:
-    def __init__(self, ctx: AppContext, e: lf.Exercise, scheme: str | None = None, on_saved=None):
+    def __init__(self, ctx: AppContext, e: lf.Exercise, scheme: str | None = None, on_saved=None,
+                 day: date | None = None):
         self.ctx, self.e, self.on_saved = ctx, e, on_saved
         self.scheme = scheme or e.reps
-        self.day = date.today()
+        self.day = day if day and day <= date.today() else date.today()
         self.imperial = ctx.settings.get("units") == "imperial"
         self.unit = "lb" if self.imperial else "kg"
         db = ctx.db
@@ -97,7 +99,8 @@ class ExerciseScreen:
         last = (f"Last time ({date.fromisoformat(self.last_day):%d %b}): {summary(self.last_rows, self.imperial)}"
                 if self.last_day else "First time: start light and focus on form.")
         if self.saved_today:
-            last = "Saved today ✓ · change and save again to update"
+            last = ("Saved today" if self.day == date.today() else f"Saved for {self.day:%a %d %b}") + \
+                " ✓ · change and save again to update"
         info: list[ft.Control] = [kit.muted(last)]
         if self.suggestion:
             next_kg, msg = self.suggestion
@@ -120,9 +123,11 @@ class ExerciseScreen:
             ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER))
         rest = kit.chips([kit.chip(f"{s // 60}:{s % 60:02d}", on_click=lambda ev, s=s: self._start_timer(s),
                                    icon=ft.Icons.TIMER_OUTLINED) for s in RESTS] + [self.timer])
-        body.append(kit.card(kit.bold(f"Today's sets · {self.scheme}"), *info, *rows,
+        sets_title = "Today's sets" if self.day == date.today() else f"Sets on {self.day:%a %d %b}"
+        body.append(kit.card(kit.bold(f"{sets_title} · {self.scheme}"), *info, *rows,
                              ft.Row([ft.TextButton("Add set", icon=ft.Icons.ADD, on_click=self._add_set)]),
                              kit.muted("Rest timer", weight=ft.FontWeight.W_600), rest))
+        body.append(self._pr())
         if e.steps:                 # your own exercises have no how-to pictures
             body.append(self._how_to())
         if e.primary:
@@ -137,6 +142,24 @@ class ExerciseScreen:
         self.frame.show(kit.screen(
             kit.header(e.name, sub=f"{e.equipment} · {e.level} · {e.mechanic}", on_back=self.ctx.phone.pop),
             body, footer=kit.primary_button("Save sets", self._save)))
+
+    def refresh_on_data(self) -> None:   # a PR added from here
+        self.refresh()
+        self.ctx.page.update()
+
+    def _pr(self) -> ft.Container:
+        best = training.bests(self.ctx.db).get(self.e.key)
+        text = (f"{records.value_text(best, self.imperial)} · {date.fromisoformat(best['date']):%d %b %Y}"
+                if best else "No record yet")
+        return kit.card(ft.Row([
+            ft.Column([kit.muted("My PR", weight=ft.FontWeight.W_600), kit.bold(text, kit.HEAD)],
+                      spacing=2, tight=True, expand=True),
+            kit.soft_button("Add PR", self._add_pr, ft.Icons.EMOJI_EVENTS_OUTLINED),
+        ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
+
+    def _add_pr(self, e=None) -> None:
+        from .records_screen import RecordForm
+        self.ctx.phone.push(RecordForm(self.ctx, self.e.key))
 
     def _how_to(self) -> ft.Container:
         if self._pics is None:   # drawing the pictures is the slow part: once per screen
