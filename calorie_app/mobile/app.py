@@ -13,7 +13,7 @@ from ..config import APP_VERSION, DB_PATH
 from ..db import Database, bootstrap_from_seed
 from ..ui.app import download_missing_sources
 from ..ui.common import AppContext, apply_theme
-from . import kit
+from . import kit, notify
 from .views import PhonePicker
 
 TABS = [("Today", ft.Icons.HOME_OUTLINED, ft.Icons.HOME),
@@ -206,6 +206,7 @@ async def main(page: ft.Page) -> None:
         except Exception as err:
             ctx.toast(f"Couldn't add the new food databases ({err}). Your data is fine.", error=True)
     page.run_task(download_missing_sources, ctx, shell, 3)
+    page.run_task(notify.sync, ctx)   # reminders from a restored backup, or changed while permission was off
     if settings.get("onboarded") != "1":
         from .views import phone_onboarding
         show(page, phone_onboarding(ctx, shell.after_setup).control)

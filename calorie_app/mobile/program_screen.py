@@ -1,14 +1,20 @@
-"""My program (pick a program and level, read why it works) and the exercise library."""
+"""My program (a built-in one or your own; level; why it works) and the exercise library with your PRs."""
 
 from __future__ import annotations
+
+from datetime import date
 
 import flet as ft
 
 from .. import lifting as lf
+from .. import records, training
 from ..ui.common import AppContext
 from . import kit
 
-FOCUS = "focus"   # = ui.lifting.FOCUS (single muscle group)
+
+def _radio(on: bool) -> ft.Icon:
+    return ft.Icon(ft.Icons.RADIO_BUTTON_CHECKED if on else ft.Icons.RADIO_BUTTON_UNCHECKED,
+                   color=kit.ACCENT if on else kit.MUTED)
 
 
 class ProgramScreen:
@@ -19,6 +25,10 @@ class ProgramScreen:
         self.control = self.frame.control
         self.refresh()
 
+    def refresh_on_data(self) -> None:   # after saving or deleting one of your programs
+        self.refresh()
+        self.ctx.page.update()
+
     def _set(self, key: str, value: str) -> None:
         self.ctx.db.set_setting(key, value)
         self.ctx.data_changed()
@@ -26,48 +36,50 @@ class ProgramScreen:
         self.ctx.page.update()
 
     def refresh(self) -> None:
-        s = self.ctx.settings
-        key = s.get("lifting_program") or "full_body"
-        level = s.get("lifting_level") if s.get("lifting_level") in lf.LEVELS else "Beginner"
-        body: list[ft.Control] = [ft.Row([kit.muted("Level", weight=ft.FontWeight.W_600, expand=True),
-                                          kit.segmented([(lv, lv) for lv in lf.LEVELS], level,
-                                                        lambda v: self._set("lifting_level", v))],
-                                         vertical_alignment=ft.CrossAxisAlignment.CENTER)]
-        guide = lf.LEVEL_GUIDE[level]
-        body.append(kit.muted(guide.who))
-        rows = []
-        for p in lf.PROGRAMS:
-            on = p.key == key
-            rows.append(kit.row(p.name, f"{p.days_label} / week · {p.equipment} · best for {p.best_for.lower()}",
-                                on_click=lambda e, k=p.key: self._set("lifting_program", k),
-                                trailing=ft.Icon(ft.Icons.RADIO_BUTTON_CHECKED if on else ft.Icons.RADIO_BUTTON_UNCHECKED,
-                                                 color=kit.ACCENT if on else kit.MUTED)))
-        on = key == FOCUS
-        rows.append(kit.row("Single muscle group", "One muscle, compound lifts first",
-                            on_click=lambda e: self._set("lifting_program", FOCUS),
-                            trailing=ft.Icon(ft.Icons.RADIO_BUTTON_CHECKED if on else ft.Icons.RADIO_BUTTON_UNCHECKED,
-                                             color=kit.ACCENT if on else kit.MUTED)))
-        from .my_workouts import CUSTOM, workouts
-        on = key == CUSTOM
-        n = len(workouts(self.ctx))
-        rows.insert(0, kit.row("My own workouts", f"{n} workout{'s' if n != 1 else ''} you built · on your days",
-                               on_click=lambda e: self._set("lifting_program", CUSTOM),
-                               trailing=ft.Icon(ft.Icons.RADIO_BUTTON_CHECKED if on else ft.Icons.RADIO_BUTTON_UNCHECKED,
-                                                color=kit.ACCENT if on else kit.MUTED)))
-        body.append(kit.list_card(rows, "Program"))
-        if key == CUSTOM:
-            body.append(kit.card(kit.muted("Your workouts run on the days you set for each. Create and edit them "
-                                           "under 'My workouts' on the Lifting tab. Level only changes the tips "
-                                           "for the built-in programs.")))
-        elif key == FOCUS:
-            group = s.get("lifting_focus") if s.get("lifting_focus") in lf.GROUPS else "chest"
-            body.append(kit.card(kit.muted("Muscle group", weight=ft.FontWeight.W_600),
-                                 kit.chips([kit.chip(name, g == group, lambda e, g=g: self._set("lifting_focus", g))
-                                            for g, name in lf.GROUPS.items()])))
-        else:
-            body.append(self._about(lf.PROGRAM_BY_KEY.get(key) or lf.PROGRAM_BY_KEY["full_body"], level, guide))
+        db = self.ctx.db
+        key, level = training.active_key(db), training.level(db)
+        body: list[ft.Control] = []
+        mine = [kit.row(p["name"], training.program_summary(p),
+                        on_click=lambda e, p=p: self._set("lifting_program", training.OWN + p["id"]),
+                        trailing=ft.Row([ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_size=20, tooltip="Edit",
+                                                       on_click=lambda e, p=p: self._edit(p)),
+                                         _radio(key == training.OWN + p["id"])], spacing=0, tight=True))
+                for p in training.own_programs(db)]
+        mine.append(kit.row("Make my own program", "Name it, pick the days and each day's exercises",
+                            on_click=lambda e: self._edit(None),
+                            trailing=ft.Icon(ft.Icons.ADD, color=kit.ACCENT)))
+        body.append(kit.list_card(mine, "My programs"))
+        built = [kit.row(p.name, f"{p.days_label} / week · {p.equipment} · best for {p.best_for.lower()}",
+                         on_click=lambda e, k=p.key: self._set("lifting_program", k), trailing=_radio(p.key == key))
+                 for p in lf.PROGRAMS]
+        body.append(kit.list_card(built, "Ready-made programs · exercises change every other week"))
+        if not key.startswith(training.OWN):
+            body.append(kit.card(
+                ft.Row([kit.muted("Level", weight=ft.FontWeight.W_600, expand=True),
+                        kit.segmented([(lv, lv) for lv in lf.LEVELS], level, lambda v: self._set("lifting_level", v))],
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                kit.muted(lf.LEVEL_GUIDE[level].who)))
+            n = training.swap_count(db)
+            body.append(kit.card(
+                kit.bold("Week A and week B"),
+                kit.muted(f"This is week {training.week_letter(date.today())}. Week B uses similar exercises for "
+                          "the same muscles, so you don't repeat the same workout every week. Tap the swap icon "
+                          "next to an exercise on the Lifting tab to choose another one."),
+                *([ft.Row([kit.soft_button(f"Undo my {n} exercise swap{'s' if n != 1 else ''}", self._reset,
+                                           ft.Icons.RESTORE)])] if n else []), spacing=6))
+            body.append(self._about(lf.PROGRAM_BY_KEY[key], level, lf.LEVEL_GUIDE[level]))
         body.append(ft.Container(height=8))
         self.frame.show(kit.screen(kit.header("My program", on_back=self.ctx.phone.pop), body))
+
+    def _edit(self, p: dict | None) -> None:
+        from .own_program import ProgramEditor
+        self.ctx.phone.push(ProgramEditor(self.ctx, p))
+
+    def _reset(self, e=None) -> None:
+        training.reset_swaps(self.ctx.db)
+        self.ctx.data_changed()
+        self.refresh()
+        self.ctx.page.update()
 
     def _about(self, p: lf.Program, level: str, guide) -> ft.Container:
         parts: list[ft.Control] = [kit.bold(p.name, kit.HEAD), kit.muted(p.tagline)]
@@ -91,7 +103,7 @@ class ProgramScreen:
 
 
 class LibraryScreen:
-    """All 100 exercises: search, filter by muscle group, open one to see how and log sets."""
+    """All exercises: search, filter by muscle group, your PR next to each; open one for pictures, sets, PRs."""
 
     def __init__(self, ctx: AppContext):
         self.ctx = ctx
@@ -102,6 +114,10 @@ class LibraryScreen:
         self.control = self.frame.control
         self.refresh()
 
+    def refresh_on_data(self) -> None:   # a PR added from an exercise page
+        self._fill()
+        self.ctx.page.update()
+
     def refresh(self) -> None:
         groups = kit.chips([kit.chip("All", self.group is None, lambda e: self._pick(None))] +
                            [kit.chip(n, g == self.group, lambda e, g=g: self._pick(g)) for g, n in lf.GROUPS.items()])
@@ -110,10 +126,14 @@ class LibraryScreen:
                                    [self.search_field, groups, kit.list_card([self.results]), ft.Container(height=8)]))
 
     def _fill(self) -> None:
+        best = training.bests(self.ctx.db)
+        imperial = self.ctx.settings.get("units") == "imperial"
         found = lf.search(self.query, self.group)
-        self.results.controls = [kit.row(e.name, f"{lf.GROUPS[e.group]} · {e.equipment} · {e.level}",
-                                         on_click=lambda ev, e=e: self._open(e)) for e in found] \
-            or [kit.empty_note("No exercise found.")]
+        self.results.controls = [
+            kit.row(e.name, f"{lf.GROUPS[e.group]} · {e.equipment} · {e.level}",
+                    trailing=kit.bold(records.value_text(best[e.key], imperial), kit.SMALL, color=kit.ACCENT)
+                    if e.key in best else None, chevron=True,
+                    on_click=lambda ev, e=e: self._open(e)) for e in found] or [kit.empty_note("No exercise found.")]
 
     def _on_query(self, e) -> None:
         self.query = e.control.value or ""
