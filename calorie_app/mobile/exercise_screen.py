@@ -176,9 +176,10 @@ class ExerciseScreen:
         tips = [ft.Row([ft.Icon(ft.Icons.LIGHTBULB_OUTLINE, size=16, color=ft.Colors.AMBER_700),
                         kit.text(t, kit.SMALL, expand=True)], vertical_alignment=ft.CrossAxisAlignment.START)
                 for t in self.e.tips]
-        return kit.card(kit.bold("How to do it"), kit.muted("Swipe for each step", kit.TINY),
-                        ft.Row(self._pics, spacing=8, scroll=ft.ScrollMode.HIDDEN,
-                               vertical_alignment=ft.CrossAxisAlignment.START), *tips)
+        pics = ft.Row(self._pics, spacing=8, run_spacing=8, wrap=True) if kit.MOUSE else \
+            ft.Row(self._pics, spacing=8, scroll=ft.ScrollMode.HIDDEN, vertical_alignment=ft.CrossAxisAlignment.START)
+        return kit.card(kit.bold("How to do it"), kit.muted("Each step" if kit.MOUSE else "Swipe for each step",
+                                                            kit.TINY), pics, *tips)
 
     def _muscles(self) -> ft.Container:
         from ..figure_png import bodymap_png
@@ -217,7 +218,7 @@ class ExerciseScreen:
         change = (best[-1] - best[0]) / best[0] * 100 if best[0] else 0
         return kit.card(kit.bold("Progress"), kit.muted(f"Estimated 1-rep max per session · {change:+.0f} % since "
                                                         f"{date.fromisoformat(days[0]):%d %b}"),
-                        ft.Row(bars, spacing=8, height=110, scroll=ft.ScrollMode.HIDDEN,
+                        ft.Row(bars, spacing=8, height=110, scroll=kit.side_scroll(),
                                vertical_alignment=ft.CrossAxisAlignment.END))
 
     # ---- actions -------------------------------------------------------------------------------

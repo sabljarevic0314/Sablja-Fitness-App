@@ -14,10 +14,10 @@ Python 3.14 + **Flet 1.1.2** (Flutter) + SQLite; Windows desktop + Android. Repo
 .venv\Scripts\python main.py                        # dev app (delete build/windows if a stale exe hijacks the client)
 .venv\Scripts\python -m pytest -q --tb=short tests   # includes headless narrow/wide/Android UI builds
 ```
-Dev env vars (`$env:NAME="..."`): `SABLJA_DATA_DIR`, `SABLJA_NO_AUTO_DOWNLOAD=1`, `SABLJA_START_VIEW=Fitness:weights:bench_press`.
+Dev env vars (`$env:NAME="..."`): `SABLJA_DATA_DIR`, `SABLJA_NO_AUTO_DOWNLOAD=1`, `SABLJA_START_VIEW=Lifting:bench_press` (a tab name, or `Settings`).
 
 ## File Map
-- `main.py` -> `calorie_app/ui/app.py` (Shell: window modes, `NavigationRail` wide >=1000px / `NavigationBar` narrow, setup wizard, seeding)
+- `main.py` -> `calorie_app/ui/app.py` (start-up: seeding, setup wizard, reminder loop, updates) -> `calorie_app/desktop/shell.py` (Windows 2.0 window, see below)
 - `mobile_main.py` -> `calorie_app/mobile/` — Android phone app (see Android below)
 - `calorie_app/config.py` — `IS_ANDROID`, paths (`SABLJA_DATA_DIR` / `%LOCALAPPDATA%\Sablja Fitness App` / Android app storage), `APP_VERSION`, meals, `REPO_URL`, `GITHUB_API`, `DONATE_LINKS` (Ko-fi)
 - `calorie_app/db.py` — Schema + `PRAGMA user_version` migrations + queries
@@ -35,8 +35,13 @@ Dev env vars (`$env:NAME="..."`): `SABLJA_DATA_DIR`, `SABLJA_NO_AUTO_DOWNLOAD=1`
 - **Targets & Calendar:** `ctx.current_targets()` snapshots today into `daily_targets` (floor 1500 m / 1200 f unless manual override; rate ±1 kg/wk). Calendar colors: green ±10%, amber +10–20%, red >+20%, light blue -10–30%, dark blue + warning <-30%; Today = outline only. `db.exercise_credit()` adds net `(MET-1)*kg*h` only for rows with `in_budget=1`.
 - **Themes:** Light (teal) + Night (`#101010` bg, `#1B1B1B` cards, `#EDEDED` text, `#FF8A1F` orange accent). Always use `ON_ACCENT` (never raw `WHITE`) on `ACCENT` (`ft.Colors.PRIMARY`), and keep exercise/bodymap art on white cards (`PAPER_TEXT`) in both themes.
 
+## Windows 2.0 = the phone screens in a PC window
+- `desktop/shell.py` `DesktopShell` is `ctx.phone` for the `mobile/` screens: side rail (5 tabs) at >=1000 px, phone layout (bottom bar) below (Mini mode). `push()` opens in a 460 px right panel (section stays visible, live-refreshed); `push_page()` (desktop views: Goals, Foods, Journal, Insights, settings) takes the whole window. Esc pops. `desktop/more.py`: More + window mode, always-on-top, PC settings page (reminders/autostart, updates, report).
+- Wide sections: `kit.screen(..., side=[...])` names body items shown in a second column (`Frame.wide`/`Frame.flex`, set by the shell); the phone ignores `side`. `kit.MOUSE` (set by the shell): sideways rows get a scrollbar or wrap, "Tap" reads "Click" (`kit.pc_words`). Every `mobile/` change must keep the phone identical with `MOUSE=False`.
+- Preview: `.claude/launch.json` "desktop-preview" (`tools\desktop_preview.py`, port 8557, 1320×860 and 460 wide). Old desktop tab views (`ui/today.py`, `ui/fitness.py`, `ui/calendar_view.py` ...) are no longer reachable from the window.
+
 ## Android (separate screens, shared logic)
-- Phone app = `mobile_main.py` -> `calorie_app/mobile/` (5 tabs: Today, Lifting, Cardio, Progress, More; other pages pushed as `ft.View`s, phone back pops them). **Never edit `calorie_app/ui/` for phone needs** — the Windows app stays as released; subclass or wrap instead (`mobile/views.py`).
+- Phone app = `mobile_main.py` -> `calorie_app/mobile/` (5 tabs: Today, Lifting, Cardio, Progress, More; other pages pushed as `ft.View`s, phone back pops them). **Never edit `calorie_app/ui/` for phone needs** — subclass or wrap instead (`mobile/views.py`).
 - Phone-first design: compact `mobile/kit.py` building blocks (type scale 20/16/15/13/11, 44 px touch targets, chips scroll and never wrap), step-by-step logging, main action at the bottom. Mockup: claude.ai artifact "Sablja Fitness phone redesign mockup". Phone-native: Today (+ meal page), Log food/activity, Lifting, Cardio, exercise sets, program, library, Progress (+ day summary), More. Open work: `docs/phone_qa_checklist.md`. Journal, Goals, Foods & data, Insights and setup still reuse desktop views via `mobile/views.py` (interim).
 - Phone reminders use the `reminders` table via `mobile/notify.py` (`flet-notifications`, listed under `tool.flet.android.dependencies`, version must match `flet`; lazy import only). Own week = one session per weekday (`mobile/my_workouts.py`); PRs live in `records.py` (settings JSON).
 - `config.IS_ANDROID` only picks the data folder (private app storage: uninstalling or a new signing key erases it). Links: `ft.UrlLauncher`, never `webbrowser`. Saving files needs `save_file(src_bytes=...)`; pickers can't filter by `.db`/`.tsv` (`PhonePicker`).

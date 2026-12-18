@@ -273,7 +273,6 @@ def test_views_construct(db, width):
     QuickAddDialog(ctx, TODAY, lambda: None)
 
     from calorie_app.ui.settings import SettingsView
-    from calorie_app.ui.app import Shell
     sv = SettingsView(ctx)
     sv.title.value = "Calendar colour wrong"
     with patch("calorie_app.ui.settings._open") as opened:
@@ -281,10 +280,6 @@ def test_views_construct(db, width):
     assert "issues/new" in opened.call_args[0][0]
     sv._show_update({"tag": "v9.9.9", "page": "https://example.invalid", "notes": "- new stuff",
                      "asset": {"browser_download_url": "x"}})
-    shell = Shell(page, ctx)
-    shell.create_views()
-    for i in range(len(shell.views)):  # incl. Settings (index past the nav items)
-        shell.select(i)
 
 
 # ---- updates / reports ------------------------------------------------------------------

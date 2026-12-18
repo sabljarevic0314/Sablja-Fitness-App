@@ -80,7 +80,8 @@ class TodayScreen:
                 body.insert(3, ft.Row([ft.TextButton("Copy yesterday's food", icon=ft.Icons.CONTENT_COPY,
                                                      on_click=lambda e: self._copy(prev))]))
         body.append(ft.Container(height=8))
-        self.frame.show(kit.screen(self._header(), body))
+        side = [body[1], *body[-4:-1]]   # PC window: summary, water, exercise, weight on the right
+        self.frame.show(kit.screen(self._header(), body, side=side))
 
     def _header(self) -> ft.Row:
         d, today = self.day, date.today()

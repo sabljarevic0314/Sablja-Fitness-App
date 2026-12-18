@@ -4,13 +4,25 @@
     {
       "name": "phone-preview",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["tools/phone_preview.py"],
+      "runtimeArgs": [
+        "tools/phone_preview.py"
+      ],
       "port": 8555
+    },
+    {
+      "name": "desktop-preview",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "tools/desktop_preview.py"
+      ],
+      "port": 8557
     },
     {
       "name": "debug-ui",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["build/debug_ui.py"],
+      "runtimeArgs": [
+        "build/debug_ui.py"
+      ],
       "port": 8556
     }
   ]

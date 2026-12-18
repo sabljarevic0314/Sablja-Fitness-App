@@ -18,10 +18,24 @@ TITLE, HEAD, BODY, SMALL, TINY = 20, 16, 15, 13, 11
 GAP = 12           # between cards
 PAD = 16           # screen side padding
 TOUCH = 44         # smallest touch target
+MOUSE = False      # the PC window sets this: a mouse can't swipe, so sideways rows show a scrollbar or wrap
+
+
+def side_scroll() -> ft.ScrollMode:
+    """Sideways rows: swiped on the phone (no bar), dragged by a visible scrollbar on the PC."""
+    return ft.ScrollMode.ALWAYS if MOUSE else ft.ScrollMode.HIDDEN
+
+
+def pc_words(value):
+    """'Tap a day' reads 'Click a day' in the PC window."""
+    if MOUSE and isinstance(value, str) and "ap" in value:
+        import re
+        value = re.sub(r"\b([Tt])ap\b", lambda m: "Click" if m.group(1) == "T" else "click", value)
+    return value
 
 
 def text(value, size: int = BODY, weight=None, color=None, **kw) -> ft.Text:
-    return ft.Text(value, size=size, weight=weight, color=color, **kw)
+    return ft.Text(pc_words(value), size=size, weight=weight, color=color, **kw)
 
 
 def bold(value, size: int = BODY, **kw) -> ft.Text:
@@ -72,15 +86,19 @@ def chip(label: str, selected: bool = False, on_click=None, icon=None) -> ft.Con
     if icon:
         content.append(ft.Icon(icon, size=14, color=ON_ACCENT if selected else ON_SOFT))
     content.append(text(label, SMALL, ft.FontWeight.W_600, ON_ACCENT if selected else None, no_wrap=True))
+    look = dict(border_radius=17, on_click=on_click, ink=True, bgcolor=ACCENT if selected else ft.Colors.SURFACE,
+                border=ft.Border.all(1, ACCENT if selected else LINE))
+    if MOUSE:   # wrapped on the PC: a centred container would stretch over the whole line, so size by padding
+        return ft.Container(ft.Row(content, spacing=4, tight=True), padding=ft.Padding.symmetric(horizontal=14,
+                            vertical=7), **look)
     return ft.Container(ft.Row(content, spacing=4, tight=True), height=34,
-                        padding=ft.Padding.symmetric(horizontal=12), border_radius=17, on_click=on_click, ink=True,
-                        bgcolor=ACCENT if selected else ft.Colors.SURFACE,
-                        border=ft.Border.all(1, ACCENT if selected else LINE), alignment=ft.Alignment.CENTER)
+                        padding=ft.Padding.symmetric(horizontal=12), alignment=ft.Alignment.CENTER, **look)
 
 
 def chips(items: list[ft.Control], scroll: bool = True) -> ft.Row:
     """One line of chips that scrolls sideways (never wraps into a second, misaligned line)."""
-    return ft.Row(items, spacing=6, scroll=ft.ScrollMode.HIDDEN if scroll else None, wrap=not scroll)
+    wrap = MOUSE or not scroll   # a mouse can't swipe: wrap instead of showing a scrollbar
+    return ft.Row(items, spacing=6, run_spacing=6, scroll=None if wrap else side_scroll(), wrap=wrap)
 
 
 def segmented(options: list[tuple[str, str]], value: str, on_pick) -> ft.Container:
@@ -97,7 +115,11 @@ def segmented(options: list[tuple[str, str]], value: str, on_pick) -> ft.Contain
 def soft_button(label: str, on_click, icon=None) -> ft.Container:
     content: list[ft.Control] = [ft.Icon(icon, size=16, color=ON_SOFT)] if icon else []
     content.append(text(label, SMALL, ft.FontWeight.W_600, ON_SOFT, no_wrap=True))
-    return ft.Container(ft.Row(content, spacing=4, tight=True), height=36, alignment=ft.Alignment.CENTER,
+    row = ft.Row(content, spacing=4, tight=True)
+    if MOUSE:   # a centred container stretches over a whole wrapped line: size it by its padding instead
+        return ft.Container(row, padding=ft.Padding.symmetric(horizontal=16, vertical=9), border_radius=18,
+                            bgcolor=SOFT, on_click=on_click, ink=True)
+    return ft.Container(row, height=36, alignment=ft.Alignment.CENTER,
                         padding=ft.Padding.symmetric(horizontal=14), border_radius=18, bgcolor=SOFT,
                         on_click=on_click, ink=True)
 
@@ -156,13 +178,17 @@ def header(title: str, *actions: ft.Control, sub: str | None = None, on_back=Non
 class Layout:
     """What a screen shows: header (fixed), body (scrolls), footer (main action, fixed at the bottom)."""
 
-    def __init__(self, head, body, footer, scroll):
+    def __init__(self, head, body, footer, scroll, side=None, top=None):
         self.head, self.body, self.footer, self.scroll = head, body, footer, scroll
+        self.side = side or []
+        self.top = top or []
 
 
 def screen(head: ft.Control | None, body: list[ft.Control], footer: ft.Control | None = None,
-           scroll: bool = True) -> Layout:
-    return Layout(head, body, footer, scroll)
+           scroll: bool = True, side: list[ft.Control] | None = None, top: list[ft.Control] | None = None) -> Layout:
+    """side: items of body that a wide PC window shows in a second column; top: items it shows full width above
+    the columns (the phone ignores both and keeps body's order)."""
+    return Layout(head, body, footer, scroll, side, top)
 
 
 class Frame:
@@ -177,14 +203,27 @@ class Frame:
         self.holder = ft.Container(self.body, padding=ft.Padding.symmetric(horizontal=PAD), expand=True)
         self.control = ft.Column([self.head, self.holder, self.foot], spacing=0, expand=True)
         self.to_top = False
+        self.wide = False   # set by the PC window's shell: two columns, footer button not full width
+        self.flex = (3, 2)  # PC window: main column : second column
 
     def show(self, layout: Layout, top: bool = False) -> None:
         """top=True: a new step, scroll back to the top after the next page.update() (see scroll_top)."""
         self.to_top = self.to_top or top
         self.head.content, self.head.visible = layout.head, layout.head is not None
         self.body.controls = list(layout.body)
+        side, top = {id(c) for c in layout.side}, {id(c) for c in layout.top}
+        if self.wide and side:
+            main = [c for c in layout.body if id(c) not in side and id(c) not in top]
+            col = dict(spacing=GAP, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+            self.body.controls = [*layout.top,
+                                  ft.Row([ft.Column(main, expand=self.flex[0], **col),
+                                          ft.Column(layout.side, expand=self.flex[1], **col)],
+                                         spacing=GAP + 4, vertical_alignment=ft.CrossAxisAlignment.START)]
         self.body.scroll = ft.ScrollMode.AUTO if layout.scroll else None
-        self.foot.content, self.foot.visible = layout.footer, layout.footer is not None
+        foot = layout.footer
+        if self.wide and foot is not None:
+            foot = ft.Row([ft.Container(foot, width=340)], alignment=ft.MainAxisAlignment.END)
+        self.foot.content, self.foot.visible = foot, foot is not None
 
     def scroll_top(self, page: ft.Page) -> None:
         """Call after page.update(): a new step starts at the top of the page."""

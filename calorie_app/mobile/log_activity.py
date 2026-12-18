@@ -99,9 +99,11 @@ class LogActivityScreen:
         self.steps_note.value = f"about {self._minutes:.0f} min of walking"
         if not chips:
             return
-        self.durs_box.content = ft.Row([ft.Container(kit.chip(str(m), self.minutes == m,
-                                                              lambda e, m=m: self._set_min(m)), expand=True)
-                                        for m in DURATIONS], spacing=6)
+        cells = [kit.chip(str(m), self.minutes == m, lambda e, m=m: self._set_min(m)) for m in DURATIONS]
+        for c in cells:
+            c.expand = True
+            c.alignment = ft.Alignment.CENTER
+        self.durs_box.content = ft.Row(cells, spacing=6)
 
     @staticmethod
     def _parse(value: str | None) -> float:
