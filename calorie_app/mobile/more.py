@@ -142,8 +142,9 @@ class AboutScreen:
         self.control = self.frame.control
         self.frame.show(kit.screen(kit.header("About & licences", on_back=ctx.phone.pop), [
             kit.card(kit.bold(f"Sablja Fitness App {APP_VERSION}", kit.HEAD),
-                     kit.muted("Free, no ads, no account. Everything you log stays on this phone, inside the app "
-                               "- uninstalling deletes it, so keep a backup (More > Back up everything)."),
+                     kit.muted("Free, no ads, no account. " + getattr(
+                         ctx.phone, "DATA_NOTE", "Everything you log stays on this phone, inside the app "
+                         "- uninstalling deletes it, so keep a backup (More > Back up everything).")),
                      ft.Row([ft.TextButton("Source code & licence", icon=ft.Icons.CODE, url=REPO_URL)])),
             kit.list_card(rows, "Food databases (tap for the full attribution)"),
             kit.muted("Nutrient values come only from official food-composition tables and the foods you enter "

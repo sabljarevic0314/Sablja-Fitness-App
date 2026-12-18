@@ -70,7 +70,8 @@ class ProgressScreen:
                 kit.list_card(reset_rows(self.ctx), "Start over"),
                 ft.Container(height=8)]
         seg = kit.segmented(RANGES, self.range, self._set_range)
-        self.frame.show(kit.screen(kit.header("Progress", seg), body))
+        side = [body[1], *body[3:5]]   # PC window: stats, journal/insights, start over on the right
+        self.frame.show(kit.screen(kit.header("Progress", seg), body, side=side))
 
     def _set_range(self, key: str) -> None:
         self.range = key
@@ -101,11 +102,11 @@ class ProgressScreen:
         head.append(kit.bold(f"{sign}{abs(change) * factor:.1f} {'lb' if factor != 1 else 'kg'}", kit.SMALL,
                              color=kit.ACCENT))
         dark = self.ctx.is_dark
-        png = chart_png(shown, days, 320, 96, "#FF8A1F" if dark else "#00796B", "#5A5A5A" if dark else "#B9C9C6",
+        png = chart_png(shown, days, 560 if self.frame.wide else 320, 96, "#FF8A1F" if dark else "#00796B", "#5A5A5A" if dark else "#B9C9C6",
                         "#2A2A2A" if dark else "#EEF1F1")
         return kit.card(
             ft.Row(head, vertical_alignment=ft.CrossAxisAlignment.END),
-            ft.Image(src=png, height=96, fit=ft.BoxFit.FILL),
+            ft.Image(src=png, height=96, width=float("inf"), fit=ft.BoxFit.FILL),
             ft.Row([kit.muted(f"{start:%d %b}", kit.TINY, expand=True), kit.muted("Today", kit.TINY)]),
             spacing=8)
 

@@ -38,6 +38,19 @@ def is_packaged() -> bool:
     return bool(os.environ.get("FLET_APP_STORAGE_DATA") or getattr(sys, "frozen", False))
 
 
+def is_store_package() -> bool:
+    """True inside the Microsoft Store (MSIX) package: the Store delivers updates, the app must not offer its own."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        # 15700 = APPMODEL_ERROR_NO_PACKAGE (a normal, unpackaged process)
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) != 15700
+    except Exception:
+        return False
+
+
 def is_installed() -> bool:
     """Packaged AND installed by our Inno Setup installer (it records InstallDir in the registry)."""
     if not is_packaged() or sys.platform != "win32":

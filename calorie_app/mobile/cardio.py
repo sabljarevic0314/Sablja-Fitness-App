@@ -16,6 +16,9 @@ from .reminders_card import reminders_card
 class CardioScreen:
     def __init__(self, ctx: AppContext):
         self.ctx = ctx
+        self.query, self.category = "", None   # PC: the activity library on this page
+        self.search_field = kit.search_box("Search 100 activities", on_change=self._on_query)
+        self.results = ft.Column(spacing=0, tight=True)
         self.frame = kit.Frame()
         self.control = self.frame.control
         self.refresh()
@@ -43,14 +46,46 @@ class CardioScreen:
             body.append(kit.muted("Log again", weight=ft.FontWeight.W_600))
             body.append(kit.chips([kit.chip(ex.BY_KEY[k].name, on_click=lambda e, k=k: self._log(k), icon=ft.Icons.ADD)
                                    for k in usual[:8]]))
-        body.append(reminders_card(self.ctx))
         rows = [self._row(r) for r in recent[:40]]
+        if self.frame.wide:   # PC: the library on the left, your week and workouts on the right
+            logged = kit.list_card(rows, "Logged workouts") if rows else \
+                kit.card(kit.empty_note("No workouts yet. Pick an activity from the library to log one."))
+            side = [*body, reminders_card(self.ctx), logged]
+            self.frame.show(kit.screen(kit.header("Cardio"), [*self._library(), ft.Container(height=8)], side=side))
+            return
+        body.append(reminders_card(self.ctx))
         body.append(kit.list_card(rows, "Logged workouts") if rows else
                     kit.card(kit.empty_note("No workouts yet. Tap 'Log activity' - walking, running, cycling, "
                                             "sports and 100 more.")))
         body.append(ft.Container(height=8))
         self.frame.show(kit.screen(kit.header("Cardio"), body,
                                    footer=kit.primary_button("Log activity", lambda e: self._log(None))))
+
+    # ---- PC: activity library ----------------------------------------------------------------
+    def _library(self) -> list[ft.Control]:
+        cats = kit.chips([kit.chip("All", self.category is None, lambda e: self._pick_cat(None))] +
+                         [kit.chip(c, c == self.category, lambda e, c=c: self._pick_cat(c)) for c in ex.CATEGORIES])
+        self._fill()
+        return [kit.card(ft.Column([kit.bold("Activity library", kit.HEAD),
+                                    kit.muted("Click an activity to log it", kit.SMALL)], spacing=0, tight=True),
+                         self.search_field, cats),
+                kit.list_card([self.results])]
+
+    def _fill(self) -> None:
+        found = ex.search(self.query, self.category)
+        self.results.controls = [kit.row(a.name, a.category, on_click=lambda e, a=a: self._log(a.key),
+                                         trailing=ft.Icon(ft.Icons.ADD_CIRCLE_OUTLINE, color=kit.ACCENT, size=22))
+                                 for a in found] or [kit.empty_note("No activity found. Try another word or category.")]
+
+    def _on_query(self, e) -> None:
+        self.query = e.control.value or ""
+        self._fill()
+        self.ctx.page.update()
+
+    def _pick_cat(self, c: str | None) -> None:
+        self.category = c
+        self.refresh()
+        self.ctx.page.update()
 
     def _row(self, r) -> ft.Control:
         d = date.fromisoformat(r["day"])

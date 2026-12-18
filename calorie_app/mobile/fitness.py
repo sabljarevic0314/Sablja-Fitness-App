@@ -46,8 +46,9 @@ class FitnessScreen:
         marked = training.done_days(db)   # only days you marked yourself
         trained = {i for i in range(7) if (monday + timedelta(days=i)).isoformat() in marked}
         week = "Week " + training.week_letter(today) if training.biweekly(db) else "Every week"
+        strip = self._strip_wide(plan, monday, trained) if self.frame.wide else self._strip(plan, monday, trained)
         body: list[ft.Control] = [
-            self._strip(plan, monday, trained),
+            strip,
             self._day_card(plan, monday + timedelta(days=self.selected)),
             kit.list_card([
                 kit.row("My program", f"{training.title(db)} · {week}", on_click=self._open_program),
@@ -55,7 +56,7 @@ class FitnessScreen:
             ]),
             self._week_card(),
             ft.Container(height=8)]
-        self.frame.show(kit.screen(kit.header("Lifting"), body))
+        self.frame.show(kit.screen(kit.header("Lifting"), body, side=body[2:4], top=[strip]))
 
     def _strip(self, plan, monday: date, trained: set[int]) -> ft.Container:
         cells = []
@@ -82,7 +83,51 @@ class FitnessScreen:
         return ft.Container(ft.Row(cells, spacing=0), padding=ft.Padding.symmetric(horizontal=6, vertical=10),
                             border_radius=16, bgcolor=kit.CARD)
 
-    def _day_card(self, plan, d: date) -> ft.Container:
+    def _strip_wide(self, plan, monday: date, trained: set[int]) -> ft.Container:
+        """PC: the week as seven equal tiles across the full width (weekday, date, session, done mark)."""
+        today = date.today().weekday()
+        tiles = []
+        for i, (_, day) in enumerate(plan):
+            sel, did = i == self.selected, i in trained
+            fg = kit.ON_ACCENT if sel else None
+            mute = kit.ON_ACCENT if sel else kit.MUTED
+            status = "Done" if did else "Today" if i == today else ""
+            cell = ft.Column([
+                kit.text(DAY_NAMES[i][:3].upper(), 12, ft.FontWeight.W_700, mute),
+                kit.text(str((monday + timedelta(days=i)).day), 26, ft.FontWeight.W_700, fg),
+                kit.text(day.name if day else "Rest", 14, ft.FontWeight.W_600 if day else None,
+                         fg if day or sel else kit.MUTED, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
+                         text_align=ft.TextAlign.CENTER),
+                kit.text(status or " ", 12, ft.FontWeight.W_600, mute, text_align=ft.TextAlign.CENTER),
+            ], spacing=2, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+            tile = ft.Container(cell, ink=True, border_radius=14, alignment=ft.Alignment.CENTER,
+                                padding=ft.Padding.symmetric(vertical=14, horizontal=6),
+                                bgcolor=kit.ACCENT if sel else ft.Colors.SURFACE,
+                                border=ft.Border.all(1.5 if i == today else 1, kit.ACCENT if sel or i == today else kit.LINE),
+                                on_click=lambda e, i=i: self._select(i))
+            ghost = ft.Container(kit.text(f"{DAY_NAMES[i][:3]} · {day.name if day else 'Rest'}", kit.SMALL,
+                                          ft.FontWeight.W_700, kit.ON_ACCENT), bgcolor=kit.ACCENT, border_radius=12,
+                                 padding=ft.Padding.symmetric(horizontal=14, vertical=8), opacity=0.9)
+            drag = ft.Draggable(group="week", data=i, content=tile, content_feedback=ghost)
+            tiles.append(ft.Container(ft.DragTarget(group="week", content=drag, data=i, on_accept=self._dropped),
+                                      expand=True))
+        return ft.Container(ft.Row(tiles, spacing=8), padding=10, border_radius=16, bgcolor=kit.CARD)
+
+    def _up_next(self, plan) -> ft.Control | None:
+        """PC, on a rest day: the next training day of this week, so the page isn't empty."""
+        for j in range(self.selected + 1, 7):
+            day = plan[j][1]
+            if day:
+                rows = []
+                for key, scheme in day.items:
+                    e = my_workouts.exercise(self.ctx, key)
+                    if e:
+                        rows.append(kit.row(e.name, f"{scheme} · {e.equipment}", on_click=lambda ev, j=j: self._select(j)))
+                if rows:
+                    return kit.list_card(rows, f"Up next · {DAY_NAMES[j]} · {day.name}")
+        return None
+
+    def _day_card(self, plan, d: date) -> ft.Control:
         src, day = plan[self.selected]
         today = date.today()
         when = DAY_NAMES[d.weekday()].upper()
@@ -92,7 +137,9 @@ class FitnessScreen:
         if day is None:
             head += [kit.text("Rest day", 18, ft.FontWeight.W_700),
                      kit.muted("Nothing planned. A walk, mobility work or light cardio is great today.")]
-            return kit.card(*head, ft.Row([swap]), spacing=6)
+            rest = kit.card(*head, ft.Row([swap]), spacing=6)
+            nxt = self._up_next(plan) if self.frame.wide else None
+            return ft.Column([rest, nxt], spacing=kit.GAP) if nxt else rest
         done = {r["exercise_key"] for r in self.ctx.db.sets_for_day(d)}
         items = [(i, e, s) for i, (k, s) in enumerate(day.items) if (e := my_workouts.exercise(self.ctx, k))]
         n_done = sum(1 for _, e, _ in items if e.key in done)
@@ -156,7 +203,8 @@ class FitnessScreen:
                                     content_padding=ft.Padding.symmetric(horizontal=8, vertical=8))
             unit = "lb" if self.imperial else "kg"
             parts.append(ft.Row([ft.Container(width=30), field("sets", "sets", 74), kit.muted("×", kit.BODY),
-                                 field("reps", "reps", 78), kit.muted("@", kit.BODY), field("kg", unit)],
+                                 field("reps", "reps", 78), kit.muted("@", kit.BODY),
+                                 field("kg", unit, 130 if kit.MOUSE else None)],
                                 spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER))
         return ft.Container(ft.Column(parts, spacing=6, tight=True),
                             padding=ft.Padding.only(left=14, top=8, right=4, bottom=10))

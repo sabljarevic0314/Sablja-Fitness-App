@@ -54,7 +54,9 @@ class ReminderForm:
             [kit.card(ft.Row([self.title]), kit.muted("Time", weight=ft.FontWeight.W_600), self.time_box,
                       kit.muted("Days", weight=ft.FontWeight.W_600), self.days_box, self.error),
              kit.muted("Arrives even when the app is closed. To save battery, Android may deliver it a few "
-                       "minutes late.", kit.TINY)],
+                       "minutes late." if notify.available(ctx.page) else
+                       "Shows a Windows notification while the app is open (also minimised). More > Updates, "
+                       "start with Windows & notifications starts it with Windows.", kit.TINY)],
             footer=kit.primary_button("Save reminder", self._save)))
 
     def _draw(self) -> None:
