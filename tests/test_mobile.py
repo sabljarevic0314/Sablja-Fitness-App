@@ -209,7 +209,7 @@ def test_log_activity_every_kind(shell, ctx):
 
 
 def test_fitness_progress_more(shell, ctx):
-    from calorie_app.ui.lifting import FOCUS
+    FOCUS = "focus"   # the single-muscle-group program
     for program in ("full_body", FOCUS, "ppl"):
         ctx.db.set_setting("lifting_program", program)
         shell.tab(1).refresh()

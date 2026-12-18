@@ -40,7 +40,7 @@ Over 45,000 foods from official government and university food tables of 12 coun
 - Insights: what you can still eat today, your biggest calorie sources, week-to-week comparison
 
 **Fitness**
-- Cardio: a library of 100 activities (walking, running, cycling, swimming, sports, gym cardio and more) with a calories-burned calculator. Optional heart-rate and step counts
+- Cardio: a library of 100 activities (walking, running, cycling, swimming, sports, gym cardio and more) with a calories-burned calculator. Step counts convert to walking time
 - Choose whether workouts add to your daily calorie budget
 - Weight-training guide with 100 exercises, each shown step by step in 3D with the working muscles highlighted
 - 12 workout programs (full body, 5×5, push/pull/legs, home dumbbells, bodyweight and more), each at Beginner, Intermediate and Advanced level, with an explanation of who it's for and why it works

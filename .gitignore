@@ -14,3 +14,7 @@ data/photos/
 data/notification_icon.png
 data/app-backup*.db
 seed/
+
+# regenerable (tools/exercise_prompts.py, tools/make_icon.py)
+docs/exercise_prompts.md
+tools/icon_preview.png

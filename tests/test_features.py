@@ -103,29 +103,6 @@ def test_keytel_and_steps():
     assert ex.describe(steps, 0, 8000, 0, False) == "8,000 steps"
 
 
-def test_cardio_form_hr_steps_and_day(db):
-    from calorie_app.ui.cardio import CardioForm
-    from calorie_app.ui.common import AppContext
-    page = MagicMock()
-    page.width = 1400
-    ctx = AppContext(page, db, MagicMock())
-    f = CardioForm(ctx, TODAY, lambda: None, activity_key="steps")
-    f.steps.value = "10000"
-    f._on_steps()
-    assert f.minutes.value == "100" and f.save()
-    f = CardioForm(ctx, TODAY, lambda: None, activity_key="run")
-    plain = float(f.result.value)
-    f.hr.value = "170"
-    f._calc()
-    assert float(f.result.value) != plain and "heart rate" in f.result_sub.value
-    f._on_day(MagicMock(control=MagicMock(value=(TODAY - timedelta(days=1)).isoformat())))
-    assert f.save()
-    rows = db.exercise_range(TODAY - timedelta(days=2), TODAY)
-    assert {r["day"] for r in rows} == {TODAY.isoformat(), (TODAY - timedelta(days=1)).isoformat()}
-    assert any("avg HR 170" in r["detail"] for r in rows)
-    assert CardioForm(ctx, TODAY, lambda: None).recent.controls  # recent activities show up
-
-
 # ---- calendar day details ----------------------------------------------------------------
 def test_calendar_day_card_shows_everything(db, tmp_path, monkeypatch):
     from calorie_app import photos
