@@ -26,7 +26,7 @@ dependencies = ["flet-notifications==1.1.2"]
 [tool.flet.app]
 path = "."
 module = "main"
-exclude = ["data", "tests", "tools", "installer", "dist", "docs", ".vscode", ".pytest_cache", ".agents", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "assets/bodymap/reference.png"]
+exclude = ["build", "data", "tests", "tools", "installer", "dist", "docs", ".vscode", ".pytest_cache", ".agents", ".claude", "CLAUDE.md", "CHANGELOG.md", "README.md", "PRIVACY.md", "assets/bodymap/reference.png"]
 
 # Shown by the packaged app while Python starts (otherwise the window stays blank). The first start after
 # installing is the slow one: Windows Defender scans the ~1,900 new files before they may load.
