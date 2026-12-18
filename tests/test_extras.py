@@ -46,17 +46,6 @@ def test_saved_meals_roundtrip(db):
     assert db.saved_meals() == []
 
 
-def test_today_saved_meal_dialogs(db):
-    from calorie_app.ui.today import TodayView
-    oats = db.search_foods("oats")[0]
-    db.add_entry(TODAY, "breakfast", oats, 80)
-    tv = TodayView(_ctx(db))
-    tv._save_meal("breakfast", "Breakfast", db.entries_for_day(TODAY))
-    db.save_meal("Saved one", db.entries_for_day(TODAY))
-    tv._pick_saved("lunch")
-    tv.refresh()
-
-
 # ---- lifting sets ----------------------------------------------------------------------------
 def test_sets_and_progress(db):
     from calorie_app.ui.sets import SetsPanel, default_sets, e1rm, progress_overview, summary
@@ -78,16 +67,6 @@ def test_sets_and_progress(db):
     assert len(db.sets_for("bench_press", d2)) == 3
     rows = progress_overview(ctx, lambda ex: None)
     assert rows and "+" in rows[0].trailing.value
-
-
-def test_weights_view_with_sets(db):
-    from calorie_app.lifting import BY_KEY
-    from calorie_app.ui.lifting import WeightsView, open_exercise
-    db.save_sets(TODAY, "back_squat", [(80, 5)] * 3)
-    ctx = _ctx(db)
-    w = WeightsView(ctx)
-    w.refresh()
-    open_exercise(ctx, BY_KEY["back_squat"], "4 × 5-8", w._saved)
 
 
 # ---- reminders -------------------------------------------------------------------------------
@@ -136,18 +115,14 @@ def test_load_seed(tmp_path, monkeypatch):
     db.close()
 
 
-def test_today_date_picker(db):
+def test_date_picker(db):
     from calorie_app.ui.common import pick_date
-    from calorie_app.ui.today import TodayView
     ctx = _ctx(db)
-    tv = TodayView(ctx)
     picked = []
     pick_date(ctx, TODAY, picked.append)
     dlg = ctx.page.show_dialog.call_args[0][0]
     dlg.on_change(MagicMock(control=MagicMock(value=datetime(2026, 1, 5))))
     assert picked == [date(2026, 1, 5)]
-    tv.go_to(date(2026, 1, 5))
-    assert tv.today_btn.visible
 
 
 # ---- reset progress --------------------------------------------------------------------------

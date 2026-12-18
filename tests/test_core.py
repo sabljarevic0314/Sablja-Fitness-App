@@ -221,7 +221,6 @@ def test_own_food_dialog(db):
 def test_views_construct(db, width):
     """Building every view (narrow and wide) validates all Flet control arguments without a window."""
     from calorie_app.ui.common import AppContext
-    from calorie_app.ui.today import TodayView
     from calorie_app.ui.calendar_view import CalendarView
     from calorie_app.ui.journal import JournalView
     from calorie_app.ui.insights import InsightsView
@@ -244,7 +243,6 @@ def test_views_construct(db, width):
     page = MagicMock()
     page.width = width
     ctx = AppContext(page, db, MagicMock())
-    TodayView(ctx).refresh()
     CalendarView(ctx, lambda d: None, lambda d: None).refresh()
     JournalView(ctx).refresh()
     InsightsView(ctx).refresh()

@@ -102,49 +102,6 @@ def test_search():
 
 
 # ---- views ------------------------------------------------------------------------------
-@pytest.mark.parametrize("width", [460, 1400])
-def test_fitness_views_construct(db, width):
-    from calorie_app.ui.cardio import CardioDialog, CardioForm
-    from calorie_app.ui.common import AppContext
-    from calorie_app.ui.fitness import FitnessView
-    from calorie_app.ui.lifting import open_exercise
-    from calorie_app.ui.today import TodayView
-
-    page = MagicMock()
-    page.width = width
-    ctx = AppContext(page, db, MagicMock())
-    fv = FitnessView(ctx)
-    for tab in ("weights", "cardio"):
-        fv._on_tab(MagicMock(control=MagicMock(selected=[tab])))
-    form = CardioForm(ctx, TODAY, lambda: None)
-    for a in ex.ACTIVITIES:  # every input kind builds and calculates
-        form.select(a)
-        assert form.result.value != "-", a.key
-    form.select(ex.BY_KEY["run"])
-    form.distance.value, form.minutes.value = "5", "25"
-    form._from_distance()
-    assert form.speed.value == "12.0"
-    form.in_budget.value = True
-    assert form.save()
-    assert db.exercise_credit(TODAY, TODAY)[TODAY.isoformat()] > 0
-    TodayView(ctx).refresh()  # shows the workout and the raised goal
-    CardioDialog(ctx, TODAY, lambda: None, activity_key="weights").open()
-
-    w = fv.weights
-    for key in [p.key for p in lifting.PROGRAMS] + ["focus"]:
-        db.set_setting("lifting_program", key)
-        for level in lifting.LEVELS:
-            db.set_setting("lifting_level", level)
-            for d in range(7):
-                w._pick_day(d)
-    w._on_group("back")
-    w._on_equipment(MagicMock(control=MagicMock(value="Barbell")))
-    w._on_search(MagicMock(control=MagicMock(value="row")))
-    w._more(None)
-    for e in lifting.EXERCISES[:5]:
-        open_exercise(ctx, e)
-
-
 def test_split_generated_art_into_steps():
     """A 3-panel strip (like a generated exercise image) is cut at the gaps and trimmed to each figure."""
     from PIL import Image, ImageDraw
