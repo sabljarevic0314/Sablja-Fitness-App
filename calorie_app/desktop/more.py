@@ -50,7 +50,7 @@ class DesktopMoreScreen(MoreScreen):
                                           style=ft.ButtonStyle(bgcolor=ft.Colors.PINK_600, color=ft.Colors.WHITE,
                                                                icon_color=ft.Colors.WHITE,
                                                                shape=ft.RoundedRectangleBorder(radius=22)))])
-        version = ft.Container(kit.muted(f"Sablja Fitness App {APP_VERSION} · free, no ads, no account", kit.TINY),
+        version = ft.Container(kit.muted(f"Sablja Fitness {APP_VERSION} · free, no ads, no account", kit.TINY),
                                alignment=ft.Alignment.CENTER)
         body = [self._goal_card(), food, data, app, helpc, support, version, ft.Container(height=8)]
         self.frame.show(kit.screen(kit.header("More"), body, side=[app, helpc, support, version]))

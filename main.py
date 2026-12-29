@@ -1,4 +1,4 @@
-"""Sablja Fitness App - entry point.
+"""Sablja Fitness - entry point.
 
 Run:  .venv\\Scripts\\python main.py
 """

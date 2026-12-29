@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [tool.flet]
-product = "Sablja Fitness App"
+product = "Sablja Fitness"
 company = "Sablja"
 copyright = "Copyright (C) 2026 Sablja"
 org = "com.sablja"
@@ -40,4 +40,4 @@ spinner_color_light = "#009688"
 spinner_color_dark = "#FF8A1F"
 bgcolor_dark = "#101010"
 text_color_dark = "#EDEDED"
-startup_message = "Starting Sablja Fitness App ...\n\nThe first start after installing or updating can take up to a minute: Windows checks the new program files once. Later starts take a few seconds."
+startup_message = "Starting Sablja Fitness ...\n\nThe first start after installing or updating can take up to a minute: Windows checks the new program files once. Later starts take a few seconds."

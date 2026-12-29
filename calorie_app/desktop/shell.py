@@ -22,7 +22,7 @@ WINDOW_MODES = [
 # the phone's 5 sections plus Insights (also in the PC main menu; Progress still links to it), More stays last
 TABS = [*PHONE_TABS[:4], ("Insights", ft.Icons.LIGHTBULB_OUTLINE, ft.Icons.LIGHTBULB), PHONE_TABS[4]]
 RAIL = 92            # side rail width
-BUTTONS = 132        # minimise, maximise and close at the top right
+BUTTONS = 264        # donate, updates, light or dark, minimise, maximise and close at the top right
 PANEL = 460          # right-hand panel for pushed pages (phone width plus a little)
 MAX_MAIN = 1500      # a section never stretches wider than this (centred in the space right of the rail)
 TWO_COLUMNS = 720    # a section gets two columns from this width on (equal halves below WIDE_SPLIT)
@@ -236,14 +236,14 @@ class DesktopShell:
         self._fit(section)
         top = self.stack[-1] if self.stack else None
         page.controls.clear()
-        bar = None if self.mode == "fullscreen" else self._title_bar(name=not wide)
+        bar = self._title_bar(name=not wide)
 
         if not wide:   # Mini window: the phone layout
             page.navigation_bar = ft.NavigationBar(
                 selected_index=self.index, label_behavior=ft.NavigationBarLabelBehavior.ALWAYS_SHOW,
                 destinations=[ft.NavigationBarDestination(icon=i, selected_icon=s, label=l) for l, i, s in TABS],
                 on_change=lambda e: self.select(e.control.selected_index))
-            page.add(*([bar] if bar else []), ft.Container((top or section).control, expand=True))
+            page.add(bar, ft.Container((top or section).control, expand=True))
             return
 
         page.navigation_bar = None
@@ -255,48 +255,79 @@ class DesktopShell:
                                               vertical_alignment=ft.CrossAxisAlignment.STRETCH, expand=True)]
             if top is not None:
                 parts += [ft.VerticalDivider(width=1),
-                          ft.Container(top.control, width=PANEL, bgcolor=ft.Colors.SURFACE)]
+                          ft.Container(top.control, width=PANEL, bgcolor=ft.Colors.SURFACE, padding=ft.Padding.only(top=44))]   # the buttons are above it
             content = ft.Row(parts, spacing=0, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)
         for s in filter(None, (section, top)):
             if hasattr(s, "frame"):
                 s.frame.make_room(0)
-        if bar:
-            last = getattr(top or section, "frame", None)
-            if last is not None and last.head.visible:      # the page's own header is the title bar
-                if top is not None or not capped:
-                    last.make_room(BUTTONS)
-                content = ft.Stack([content, ft.Container(self._window_buttons(), top=8, right=10)], expand=True, fit=ft.StackFit.EXPAND)
-            else:
-                content = ft.Column([bar, content], spacing=0, expand=True)
+        last = getattr(top or section, "frame", None)
+        if last is not None and last.head.visible:      # the page's own header is the title bar
+            if top is None and not capped or getattr(top, "full", False):
+                last.make_room(BUTTONS)
+            content = ft.Stack([content, ft.Container(self._buttons(), top=8, right=10)], expand=True, fit=ft.StackFit.EXPAND)
+        else:
+            content = ft.Column([bar, content], spacing=0, expand=True)
         page.add(ft.Row([self._rail(), ft.VerticalDivider(width=1), content], spacing=0, expand=True,
                         vertical_alignment=ft.CrossAxisAlignment.STRETCH))
 
     def _rail(self) -> ft.Control:
-        support = ft.Container(
-            ft.Column([ft.Icon(ft.Icons.FAVORITE, color=ft.Colors.PINK_400, size=22),
-                       ft.Text("Support", size=11, weight=ft.FontWeight.W_500)],
-                      spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
-            width=RAIL - 16, padding=ft.Padding.symmetric(vertical=8), border_radius=12, ink=True,
-            tooltip="Enjoying the app? Support it with a donation on Ko-fi", on_click=self._support,
-            bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.PINK_400))
         rail = ft.NavigationRail(
             selected_index=self.index, label_type=ft.NavigationRailLabelType.ALL, min_width=RAIL,
             destinations=[ft.NavigationRailDestination(icon=i, selected_icon=s, label=l) for l, i, s in TABS],
             on_change=lambda e: self.select(e.control.selected_index), expand=True,
             leading=ft.Container(ft.Image(src=self._icon_bytes(), width=36, height=36),
-                                 padding=ft.Padding.only(top=12, bottom=8), tooltip="Sablja Fitness App"))
-        return ft.Column([rail, ft.Container(support, padding=ft.Padding.only(bottom=10))], spacing=4, width=RAIL,
-                         horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+                                 padding=ft.Padding.only(top=12, bottom=8), tooltip="Sablja Fitness"))
+        return ft.Column([rail], width=RAIL, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _title_bar(self, name: bool = True) -> ft.Control:
         """The Windows title bar is hidden: drag here, and our own minimise / maximise / close. `name`: show the
         app's name (the wide window has the logo in the rail)."""
         brand = ft.Row([ft.Image(src=self._icon_bytes(), width=20, height=20),
-                        kit.text("Sablja Fitness App", kit.SMALL, ft.FontWeight.W_600)], spacing=8) if name else None
+                        kit.text("Sablja Fitness", kit.SMALL, ft.FontWeight.W_600)], spacing=8) if name else None
         return ft.Container(ft.Row([
             ft.WindowDragArea(ft.Container(brand, height=36, padding=ft.Padding.only(left=12)), expand=True),
-            self._window_buttons(),
+            self._buttons(),
         ], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=ft.Padding.only(top=6, right=10))
+
+    def _buttons(self) -> ft.Control:
+        """Donate, updates, light or dark: the same three, in this order, in every Sablja app. Then the window's own
+        (not in full screen: Esc leaves it)."""
+        from .. import updates
+        tools = [ft.IconButton(ft.Icons.FAVORITE, icon_color="#ff5e5b", tooltip="Donate on Ko-fi (opens your browser)",
+                               on_click=self._support, width=40, height=36),
+                 *([] if updates.is_store_package() else [
+                     ft.IconButton(ft.Icons.SYSTEM_UPDATE_ALT, tooltip="Updates", on_click=self._updates, width=40, height=36)]),
+                 ft.IconButton(ft.Icons.CONTRAST, tooltip="Light or dark", on_click=self._flip, width=40, height=36)]
+        if self.mode == "fullscreen":
+            return ft.Row(tools, spacing=2, tight=True)
+        return ft.Row([*tools, ft.Container(width=1, height=22, bgcolor=ft.Colors.OUTLINE_VARIANT, margin=ft.Margin.symmetric(horizontal=2)),
+                       self._window_buttons()], spacing=2, tight=True)
+
+    def _flip(self, e=None) -> None:
+        self.ctx.set_theme("light" if self.ctx.is_dark else "dark")
+        if self._layout is not None:                  # not during the first setup
+            self.tab(self.index).refresh()
+        self.page.update()
+
+    def _updates(self, e=None) -> None:
+        from ..config import APP_VERSION, REPO_URL
+        from ..mobile.views import open_url
+        from ..ui.settings import SettingsView
+        view = SettingsView(self.ctx, self.rerun_setup)      # does the check, and shows it in this window
+        db = self.db
+        self.page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Updates", size=20),
+            content=ft.Column([
+                ft.Text(f"Installed version: {APP_VERSION}"), view.upd_progress, view.upd_status,
+                ft.Switch(label="Check once a day when the app starts", value=db.get_settings().get("update_auto", "1") == "1",
+                          on_change=lambda e: db.set_setting("update_auto", "1" if e.control.value else "0")),
+                ft.Text("The check only asks GitHub for the newest version. Your data stays on this PC, and nothing is installed "
+                        "without your OK.", size=13, color=ft.Colors.ON_SURFACE_VARIANT)], tight=True, width=480, spacing=10),
+            actions=[ft.TextButton("Close", on_click=lambda e: self.page.pop_dialog()),
+                     ft.TextButton("Open release page", on_click=lambda e: open_url(self.page, f"{REPO_URL}/releases/latest")),
+                     ft.FilledButton("Check now", icon=ft.Icons.REFRESH,
+                                     on_click=lambda e: self.page.run_task(view.check_updates, True))]))
+        self.page.update()
 
     def _window_buttons(self) -> ft.Control:
         return ft.Row([ft.IconButton(icon, tooltip=tip, icon_size=18, on_click=fn, width=40, height=36,

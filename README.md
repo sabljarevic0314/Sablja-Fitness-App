@@ -1,4 +1,4 @@
-# Sablja Fitness App
+# Sablja Fitness
 
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sabljarevic)
 
@@ -29,14 +29,14 @@ and more - 48,000+ foods from 12+ countries).
 
 ## Install
 
-**Windows:** download **`SabljaFitnessApp-Setup.exe`** from the [latest release](../../releases/latest) and run it
-(no admin rights needed), or use `SabljaFitnessApp-Portable.zip`. Windows SmartScreen may warn because the installer
+**Windows:** download **`SabljaFitness-Setup.exe`** from the [latest release](../../releases/latest) and run it
+(no admin rights needed), or use `SabljaFitness-Portable.zip`. Windows SmartScreen may warn because the installer
 isn't code-signed: click *More info* -> *Run anyway*. The first start can take up to a minute while Windows checks
 the new files. Later versions install from inside the app: More -> Updates -> Check for updates.
 User data is stored in `%LOCALAPPDATA%\Sablja Fitness App`. All food databases come
 pre-imported in the installer, so nothing is downloaded after installing.
 
-**Android:** download **`SabljaFitnessApp-2.1.0.apk`** from the same release and open it (Android asks to allow
+**Android:** download **`SabljaFitness-2.1.0.apk`** from the same release and open it (Android asks to allow
 installing from outside the Play Store). Data stays inside the app, so back up before uninstalling.
 
 ## Run from source
@@ -53,7 +53,7 @@ Requires the Flutter SDK, Visual Studio Build Tools (C++ desktop workload) and I
 
 ```bash
 .venv/Scripts/flet build windows        # -> build/windows/
-ISCC.exe installer/setup.iss            # -> dist/SabljaFitnessApp-Setup.exe
+ISCC.exe installer/setup.iss            # -> dist/SabljaFitness-Setup.exe
 ```
 
 Android APK (needs no Visual Studio):
@@ -68,7 +68,7 @@ More -> *Back up everything* / *Restore a backup*.
 
 ## Support the app
 
-Sablja Fitness App is free, has no ads and no subscription. If it helps you, you can support development on
+Sablja Fitness is free, has no ads and no subscription. If it helps you, you can support development on
 [Ko-fi](https://ko-fi.com/sabljarevic) - or use the heart button in the app.
 
 ## Bugs & ideas

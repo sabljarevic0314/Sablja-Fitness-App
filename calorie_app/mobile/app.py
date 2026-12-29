@@ -138,7 +138,7 @@ class _Wrapped:
 
 
 async def main(page: ft.Page) -> None:
-    page.title = "Sablja Fitness App"
+    page.title = "Sablja Fitness"
     page.padding = 0
     page.spacing = 0
 

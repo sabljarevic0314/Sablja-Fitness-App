@@ -1,10 +1,10 @@
-; Inno Setup script for Sablja Fitness App.
+; Inno Setup script for Sablja Fitness.
 ; Build the app first:  .venv\Scripts\flet build windows
-; Then compile:        ISCC.exe installer\setup.iss      -> dist\SabljaFitnessApp-Setup.exe
+; Then compile:        ISCC.exe installer\setup.iss      -> dist\SabljaFitness-Setup.exe
 ; Keep AppVersion in sync with calorie_app/config.py APP_VERSION and pyproject.toml.
-; The in-app updater downloads the release asset named exactly SabljaFitnessApp-Setup.exe.
+; The in-app updater downloads the release asset named exactly SabljaFitness-Setup.exe.
 
-#define AppName "Sablja Fitness App"
+#define AppName "Sablja Fitness"
 #define AppVersion "2.1.0"
 #define AppPublisher "Sablja"
 #define AppExe "sablja-fitness-app.exe"
@@ -21,13 +21,14 @@ AppPublisher={#AppPublisher}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 ; Per-user install by default (no admin needed); user may choose all users.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=SabljaFitnessApp-Setup
+OutputBaseFilename=SabljaFitness-Setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
@@ -43,6 +44,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+; shortcuts under the earlier name
+Type: files; Name: "{autoprograms}\Sablja Fitness App\Sablja Fitness App.lnk"
+Type: files; Name: "{autoprograms}\Sablja Fitness App\{cm:UninstallProgram,Sablja Fitness App}.lnk"
+Type: dirifempty; Name: "{autoprograms}\Sablja Fitness App"
+Type: files; Name: "{autodesktop}\Sablja Fitness App.lnk"
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

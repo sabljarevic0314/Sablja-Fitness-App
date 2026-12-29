@@ -102,10 +102,16 @@ class MoreScreen:
                                 style=ft.ButtonStyle(bgcolor=ft.Colors.PINK_600, color=ft.Colors.WHITE,
                                                      icon_color=ft.Colors.WHITE,
                                                      shape=ft.RoundedRectangleBorder(radius=24))),
-                ft.Container(kit.muted(f"Sablja Fitness App {APP_VERSION} · free, no ads, no account", kit.TINY),
+                ft.Container(kit.muted(f"Sablja Fitness {APP_VERSION} · free, no ads, no account", kit.TINY),
                              alignment=ft.Alignment.CENTER),
                 ft.Container(height=8)]
-        self.frame.show(kit.screen(kit.header("More"), body))
+        # donate, updates, light or dark: the same three, in this order, in every Sablja app
+        tools = [ft.IconButton(ft.Icons.FAVORITE, icon_color="#ff5e5b", tooltip="Donate on Ko-fi", url=DONATE_URL),
+                 ft.IconButton(ft.Icons.SYSTEM_UPDATE_ALT, tooltip="Check for updates",
+                               on_click=lambda e: self.ctx.page.run_task(check_updates, self.ctx, True)),
+                 ft.IconButton(ft.Icons.CONTRAST, tooltip="Light or dark",
+                               on_click=lambda e: self._theme("light" if self.ctx.is_dark else "dark"))]
+        self.frame.show(kit.screen(kit.header("More", *tools), body))
 
     def _goal_card(self) -> ft.Container:
         s = self.ctx.settings
@@ -192,7 +198,7 @@ class AboutScreen:
         self.frame = kit.Frame()
         self.control = self.frame.control
         self.frame.show(kit.screen(kit.header("About & licences", on_back=ctx.phone.pop), [
-            kit.card(kit.bold(f"Sablja Fitness App {APP_VERSION}", kit.HEAD),
+            kit.card(kit.bold(f"Sablja Fitness {APP_VERSION}", kit.HEAD),
                      kit.muted("Free, no ads, no account. " + getattr(
                          ctx.phone, "DATA_NOTE", "Everything you log stays on this phone, inside the app "
                          "- uninstalling deletes it, so keep a backup (More > Back up everything).")),

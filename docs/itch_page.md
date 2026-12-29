@@ -1,9 +1,9 @@
-# itch.io page - Sablja Fitness App
+# itch.io page - Sablja Fitness
 
 Paste each part into the matching field on the itch.io project page.
 
 ## Title
-Sablja Fitness App
+Sablja Fitness
 
 ## Short description or tagline
 Offline calorie counter and workout guide for Windows and Android. Free, no ads, donation-supported.
@@ -13,7 +13,7 @@ Offline calorie counter and workout guide for Windows and Android. Free, no ads,
 - Classification: Tools
 - Release status: Released
 - Pricing: Free / pay what you want (donations)
-- Uploads: SabljaFitnessApp-Setup.exe (and/or SabljaFitnessApp-Portable.zip), tick "Windows"; SabljaFitnessApp-2.1.0.apk, tick "Android"
+- Uploads: SabljaFitness-Setup.exe (and/or SabljaFitness-Portable.zip), tick "Windows"; SabljaFitness-2.1.0.apk, tick "Android"
 - Tags: calorie-counter, fitness, nutrition, workout, weight-loss, diet, gym, health, offline, windows, android
 
 ## Description
@@ -52,16 +52,16 @@ Over 45,000 foods from official government and university food tables of 12 coun
 - Backup and restore, reset progress, built-in updates (Windows)
 
 **Install on Windows**
-Download SabljaFitnessApp-Setup.exe and run it. No admin rights needed.
+Download SabljaFitness-Setup.exe and run it. No admin rights needed.
 Windows may show "Windows protected your PC" because the installer isn't code-signed yet. Click **More info**, then **Run anyway**.
 The first start after installing can take up to a minute while Windows checks the new files; later starts take a few seconds.
 Newer versions install from inside the app: More > Updates, start with Windows & notifications > Check for updates.
 
 **Install on Android**
-Download SabljaFitnessApp-2.1.0.apk on your phone and open it. Android asks you to allow installing apps from your browser or file manager, because the app isn't from the Play Store. Your data stays on the phone: before uninstalling, use More > Back up everything.
+Download SabljaFitness-2.1.0.apk on your phone and open it. Android asks you to allow installing apps from your browser or file manager, because the app isn't from the Play Store. Your data stays on the phone: before uninstalling, use More > Back up everything.
 
 **Support**
-Sablja Fitness App is free to use, with no ads and no subscription. If it helps you, you can leave a tip here or on Ko-fi (https://ko-fi.com/sabljarevic). Please don't redistribute, re-upload or sell it.
+Sablja Fitness is free to use, with no ads and no subscription. If it helps you, you can leave a tip here or on Ko-fi (https://ko-fi.com/sabljarevic). Please don't redistribute, re-upload or sell it.
 
 Found a bug or have an idea? Use More > Report a bug or idea inside the app, or open an issue on GitHub (https://github.com/sabljarevic0314/Sablja-Fitness-App/issues).
 

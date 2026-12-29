@@ -66,7 +66,7 @@ async def reminder_loop(ctx: AppContext) -> None:
 
 
 async def main(page: ft.Page) -> None:
-    page.title = "Sablja Fitness App"
+    page.title = "Sablja Fitness"
     page.window.icon = str(PROJECT_ROOT / "assets" / "icon.ico")  # regenerate with tools/make_icon.py
     page.window.min_width, page.window.min_height = 380, 600
     page.padding = 0

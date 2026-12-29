@@ -79,7 +79,7 @@ def check_tree(control):
 def test_android_data_dir_is_app_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "IS_ANDROID", True)
     monkeypatch.setenv("FLET_APP_STORAGE_DATA", str(tmp_path))
-    assert config._default_data_dir() == tmp_path / config.APP_NAME
+    assert config._default_data_dir() == tmp_path / "Sablja Fitness App"
 
 
 def test_every_tab_builds(shell, ctx):

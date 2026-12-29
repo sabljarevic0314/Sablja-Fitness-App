@@ -124,7 +124,7 @@ def main() -> None:
     _write_manifest(STAGE_DIR, version_4part)
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    out_msix = DIST_DIR / f"SabljaFitnessApp-{version}.msix"
+    out_msix = DIST_DIR / f"SabljaFitness-{version}.msix"
     makeappx = _find_makeappx()
 
     cmd = [str(makeappx), "pack", "/d", str(STAGE_DIR), "/p", str(out_msix), "/o"]

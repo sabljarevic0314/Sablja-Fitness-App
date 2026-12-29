@@ -1,4 +1,4 @@
-"""Sablja Fitness App - Android entry point (phone screens in calorie_app/mobile/).
+"""Sablja Fitness - Android entry point (phone screens in calorie_app/mobile/).
 
 Run on the PC:  .venv\\Scripts\\python mobile_main.py
 Build the APK:  flet build apk --module-name mobile_main

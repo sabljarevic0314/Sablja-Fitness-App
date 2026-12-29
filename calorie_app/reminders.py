@@ -12,7 +12,7 @@ import sys
 from datetime import datetime
 from xml.sax.saxutils import escape
 
-from .config import APP_NAME, DATA_DIR, EXE_NAME, PROJECT_ROOT, UPDATE_REGISTRY_KEY
+from .config import APP_NAME, AUTOSTART_NAME, DATA_DIR, EXE_NAME, PROJECT_ROOT, UPDATE_REGISTRY_KEY
 
 PRESETS = [
     ("Log breakfast", "08:30", "0123456"),
@@ -25,7 +25,7 @@ PRESETS = [
 ]
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-# Our own AppUserModelID, registered under HKCU so toasts show "Sablja Fitness App" + our icon instead of
+# Our own AppUserModelID, registered under HKCU so toasts show "Sablja Fitness" + our icon instead of
 # "Windows PowerShell" (works for unpackaged apps without a Start-menu shortcut). The installer removes it.
 APP_ID = "Sablja.SabljaFitnessApp"
 APP_ID_KEY = rf"Software\Classes\AppUserModelId\{APP_ID}"
@@ -158,7 +158,7 @@ def autostart_enabled() -> bool:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            return bool(winreg.QueryValueEx(k, APP_NAME)[0])
+            return bool(winreg.QueryValueEx(k, AUTOSTART_NAME)[0])
     except OSError:
         return False
 
@@ -170,10 +170,10 @@ def set_autostart(on: bool) -> bool:
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on:
-            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, f'"{exe}"')
+            winreg.SetValueEx(k, AUTOSTART_NAME, 0, winreg.REG_SZ, f'"{exe}"')
         else:
             try:
-                winreg.DeleteValue(k, APP_NAME)
+                winreg.DeleteValue(k, AUTOSTART_NAME)
             except OSError:
                 pass
     return True
