@@ -66,8 +66,10 @@ def test_full_pages_and_more(desk, ctx):  # noqa: F811
     desk.close_all()
     more._window("mini")
     assert ctx.page.window.width == 460 and ctx.db.get_settings()["window_mode"] == "mini"
-    more._window("borderless")
-    assert ctx.page.window.title_bar_hidden
+    ctx.db.set_setting("window_mode", "borderless")   # an option of older versions
+    assert desk.mode == "normal"
+    more._window("normal")
+    assert ctx.page.window.title_bar_hidden and ctx.page.window.width == 1320
     ctx.page.update()
     desk.set_on_top(True)
     assert ctx.page.window.always_on_top

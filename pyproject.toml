@@ -1,6 +1,6 @@
 [project]
 name = "sablja-fitness-app"
-version = "2.0.0"
+version = "2.1.0"
 description = "Windows calorie counter and fitness guide built on official food-composition databases"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -18,6 +18,7 @@ org = "com.sablja"
 
 # Phone only: reminders that arrive with the app closed. Must match the flet version above.
 [tool.flet.android]
+adaptive_icon_background = "#141111"      # behind assets/icon_android.png, which fills the whole icon
 dependencies = ["flet-notifications==1.1.2"]
 
 [tool.flet.android.permission]

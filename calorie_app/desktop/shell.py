@@ -17,12 +17,12 @@ from ..ui.common import AppContext
 WINDOW_MODES = [
     ("mini", "Mini", "Mini (phone size)", ft.Icons.PHONE_ANDROID),
     ("normal", "Window", "Normal window", ft.Icons.WEB_ASSET),
-    ("borderless", "Borderless", "Borderless", ft.Icons.CROP_FREE),
     ("fullscreen", "Full screen", "Full screen (Esc to exit)", ft.Icons.FULLSCREEN),
 ]
 # the phone's 5 sections plus Insights (also in the PC main menu; Progress still links to it), More stays last
 TABS = [*PHONE_TABS[:4], ("Insights", ft.Icons.LIGHTBULB_OUTLINE, ft.Icons.LIGHTBULB), PHONE_TABS[4]]
 RAIL = 92            # side rail width
+BUTTONS = 132        # minimise, maximise and close at the top right
 PANEL = 460          # right-hand panel for pushed pages (phone width plus a little)
 MAX_MAIN = 1500      # a section never stretches wider than this (centred in the space right of the rail)
 TWO_COLUMNS = 720    # a section gets two columns from this width on (equal halves below WIDE_SPLIT)
@@ -37,6 +37,17 @@ class _Page:
         self.frame = kit.Frame()
         self.frame.show(kit.screen(kit.header(title, sub=sub, on_back=shell.pop), [control], scroll=scroll))
         self.control = self.frame.control
+
+
+def window_button_style(close: bool = False) -> ft.ButtonStyle:
+    """A plain icon that gets a clearly visible box under the mouse, red for close."""
+    over, down = (("#E81123", "#B00D1B") if close else
+                  (ft.Colors.with_opacity(0.24, ft.Colors.ON_SURFACE), ft.Colors.with_opacity(0.36, ft.Colors.ON_SURFACE)))
+    state, ink = ft.ControlState, ft.Colors.ON_SURFACE
+    hot = ft.Colors.WHITE if close else ink
+    return ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=8), overlay_color=ft.Colors.TRANSPARENT, padding=0,
+                          bgcolor={state.PRESSED: down, state.HOVERED: over, state.DEFAULT: ft.Colors.TRANSPARENT},
+                          icon_color={state.PRESSED: hot, state.HOVERED: hot, state.DEFAULT: ink})
 
 
 class DesktopShell:
@@ -130,7 +141,7 @@ class DesktopShell:
         self.close_all()
         self.page.navigation_bar = None
         self.page.controls.clear()
-        self.page.add(OnboardingView(self.ctx, self.after_setup).control)
+        self.page.add(self.framed(OnboardingView(self.ctx, self.after_setup).control))
         self.page.update()
 
     def after_setup(self) -> None:
@@ -142,7 +153,8 @@ class DesktopShell:
     # ---- window modes ----------------------------------------------------------------------------
     @property
     def mode(self) -> str:
-        return self.db.get_settings().get("window_mode", "normal")
+        m = self.db.get_settings().get("window_mode", "normal")
+        return "normal" if m == "borderless" else m      # an option until 2.0; every window looks like that now
 
     def apply_window_mode(self, mode: str, first: bool = False) -> None:
         w = self.page.window
@@ -151,14 +163,13 @@ class DesktopShell:
         # set-full-screen(false) / title-bar changes on a window that isn't shown yet (see show_window).
         if not first or mode == "fullscreen":
             w.full_screen = mode == "fullscreen"
-        if not first or mode == "borderless":
-            w.title_bar_hidden = w.title_bar_buttons_hidden = mode == "borderless"
+        w.title_bar_hidden = w.title_bar_buttons_hidden = True      # _title_bar has our own buttons
         if not first or on_top:
             w.always_on_top = on_top
         if mode == "mini":
             w.maximized = False
             w.width, w.height = 460, 900
-        elif mode in ("normal", "borderless") and (first or w.maximized is False):
+        elif mode == "normal" and (first or w.maximized is False):
             w.width, w.height = 1320, 880
         self.db.set_setting("window_mode", mode)
         if not first:
@@ -225,7 +236,7 @@ class DesktopShell:
         self._fit(section)
         top = self.stack[-1] if self.stack else None
         page.controls.clear()
-        bar = self._title_bar() if self.mode == "borderless" else None
+        bar = None if self.mode == "fullscreen" else self._title_bar(name=not wide)
 
         if not wide:   # Mini window: the phone layout
             page.navigation_bar = ft.NavigationBar(
@@ -246,8 +257,18 @@ class DesktopShell:
                 parts += [ft.VerticalDivider(width=1),
                           ft.Container(top.control, width=PANEL, bgcolor=ft.Colors.SURFACE)]
             content = ft.Row(parts, spacing=0, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)
-        page.add(*([bar] if bar else []),
-                 ft.Row([self._rail(), ft.VerticalDivider(width=1), content], spacing=0, expand=True,
+        for s in filter(None, (section, top)):
+            if hasattr(s, "frame"):
+                s.frame.make_room(0)
+        if bar:
+            last = getattr(top or section, "frame", None)
+            if last is not None and last.head.visible:      # the page's own header is the title bar
+                if top is not None or not capped:
+                    last.make_room(BUTTONS)
+                content = ft.Stack([content, ft.Container(self._window_buttons(), top=8, right=10)], expand=True, fit=ft.StackFit.EXPAND)
+            else:
+                content = ft.Column([bar, content], spacing=0, expand=True)
+        page.add(ft.Row([self._rail(), ft.VerticalDivider(width=1), content], spacing=0, expand=True,
                         vertical_alignment=ft.CrossAxisAlignment.STRETCH))
 
     def _rail(self) -> ft.Control:
@@ -267,17 +288,25 @@ class DesktopShell:
         return ft.Column([rail, ft.Container(support, padding=ft.Padding.only(bottom=10))], spacing=4, width=RAIL,
                          horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
-    def _title_bar(self) -> ft.Control:
-        """Borderless mode has no Windows title bar: drag here, and our own minimise / maximise / close."""
-        return ft.Row([
-            ft.WindowDragArea(ft.Container(ft.Row([ft.Image(src=self._icon_bytes(), width=20, height=20),
-                                                   kit.text("Sablja Fitness App", kit.SMALL, ft.FontWeight.W_600)],
-                                                  spacing=8), padding=ft.Padding.only(left=12, top=6, bottom=6)),
-                              expand=True),
-            ft.IconButton(ft.Icons.MINIMIZE, tooltip="Minimise", icon_size=18, on_click=self._minimize),
-            ft.IconButton(ft.Icons.CROP_SQUARE, tooltip="Maximise", icon_size=18, on_click=self._toggle_max),
-            ft.IconButton(ft.Icons.CLOSE, tooltip="Close", icon_size=18, on_click=self._close),
-        ], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    def _title_bar(self, name: bool = True) -> ft.Control:
+        """The Windows title bar is hidden: drag here, and our own minimise / maximise / close. `name`: show the
+        app's name (the wide window has the logo in the rail)."""
+        brand = ft.Row([ft.Image(src=self._icon_bytes(), width=20, height=20),
+                        kit.text("Sablja Fitness App", kit.SMALL, ft.FontWeight.W_600)], spacing=8) if name else None
+        return ft.Container(ft.Row([
+            ft.WindowDragArea(ft.Container(brand, height=36, padding=ft.Padding.only(left=12)), expand=True),
+            self._window_buttons(),
+        ], spacing=0, vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=ft.Padding.only(top=6, right=10))
+
+    def _window_buttons(self) -> ft.Control:
+        return ft.Row([ft.IconButton(icon, tooltip=tip, icon_size=18, on_click=fn, width=40, height=36,
+                                     style=window_button_style(tip == "Close")) for icon, tip, fn in (
+            (ft.Icons.REMOVE, "Minimise", self._minimize), (ft.Icons.CROP_SQUARE, "Maximise", self._toggle_max),
+            (ft.Icons.CLOSE, "Close", self._close))], spacing=2, tight=True)
+
+    def framed(self, control: ft.Control) -> ft.Control:
+        """A page shown before the app itself (first start, setup), with the window buttons above it."""
+        return ft.Column([self._title_bar(), ft.Container(control, expand=True)], spacing=0, expand=True)
 
     def _support(self, e=None) -> None:
         from ..config import DONATE_URL

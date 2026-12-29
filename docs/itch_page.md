@@ -13,7 +13,7 @@ Offline calorie counter and workout guide for Windows and Android. Free, no ads,
 - Classification: Tools
 - Release status: Released
 - Pricing: Free / pay what you want (donations)
-- Uploads: SabljaFitnessApp-Setup.exe (and/or SabljaFitnessApp-Portable.zip), tick "Windows"; SabljaFitnessApp-2.0.0.apk, tick "Android"
+- Uploads: SabljaFitnessApp-Setup.exe (and/or SabljaFitnessApp-Portable.zip), tick "Windows"; SabljaFitnessApp-2.1.0.apk, tick "Android"
 - Tags: calorie-counter, fitness, nutrition, workout, weight-loss, diet, gym, health, offline, windows, android
 
 ## Description
@@ -58,7 +58,7 @@ The first start after installing can take up to a minute while Windows checks th
 Newer versions install from inside the app: More > Updates, start with Windows & notifications > Check for updates.
 
 **Install on Android**
-Download SabljaFitnessApp-2.0.0.apk on your phone and open it. Android asks you to allow installing apps from your browser or file manager, because the app isn't from the Play Store. Your data stays on the phone: before uninstalling, use More > Back up everything.
+Download SabljaFitnessApp-2.1.0.apk on your phone and open it. Android asks you to allow installing apps from your browser or file manager, because the app isn't from the Play Store. Your data stays on the phone: before uninstalling, use More > Back up everything.
 
 **Support**
 Sablja Fitness App is free to use, with no ads and no subscription. If it helps you, you can leave a tip here or on Ko-fi (https://ko-fi.com/sabljarevic). Please don't redistribute, re-upload or sell it.

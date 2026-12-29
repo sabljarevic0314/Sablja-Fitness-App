@@ -170,7 +170,10 @@ def header(title: str, *actions: ft.Control, sub: str | None = None, on_back=Non
                                      overflow=ft.TextOverflow.ELLIPSIS)]
     if sub:
         titles.append(muted(sub, 12, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS))
-    parts.append(ft.Column(titles, spacing=0, tight=True, expand=True))
+    if MOUSE:   # PC: the window has no Windows title bar, so the header moves it
+        parts.append(ft.WindowDragArea(ft.Column(titles, spacing=0, tight=True), expand=True))
+    else:
+        parts.append(ft.Column(titles, spacing=0, tight=True, expand=True))
     parts += list(actions)
     return ft.Row(parts, spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -224,6 +227,10 @@ class Frame:
         if self.wide and foot is not None:
             foot = ft.Row([ft.Container(foot, width=340)], alignment=ft.MainAxisAlignment.END)
         self.foot.content, self.foot.visible = foot, foot is not None
+
+    def make_room(self, right: int) -> None:
+        """PC window: keep the header's right end free for the window buttons."""
+        self.head.padding = ft.Padding.only(left=PAD - 4, top=8, right=PAD + right, bottom=4)
 
     def scroll_top(self, page: ft.Page) -> None:
         """Call after page.update(): a new step starts at the top of the page."""

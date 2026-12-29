@@ -37,7 +37,7 @@ class DesktopMoreScreen(MoreScreen):
             kit.row("Units", trailing=kit.segmented([("metric", "Metric"), ("imperial", "Imperial")],
                                                     s.get("units", "metric"), self._units)),
             kit.row("Window", trailing=kit.segmented([(k, short) for k, short, _, _ in WINDOW_MODES],
-                                                     s.get("window_mode", "normal"), self._window)),
+                                                     shell.mode, self._window)),
             kit.row("Always on top", "Keep the window above other windows", trailing=on_top),
         ], "App")
         helpc = kit.list_card([

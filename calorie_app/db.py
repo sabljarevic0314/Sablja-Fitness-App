@@ -210,7 +210,7 @@ DEFAULT_SETTINGS: dict[str, str] = {
     "job_type": "desk",             # 'desk' | 'mixed' | 'physical'
     "training_days": "2",
     "daily_steps": "5000",
-    "window_mode": "normal",        # 'mini' | 'normal' | 'borderless' | 'fullscreen'
+    "window_mode": "normal",        # 'mini' | 'normal' | 'fullscreen'
     "always_on_top": "0",
     "search_source": "",            # '' = all sources
     "preferred_source": "USDA SR Legacy",

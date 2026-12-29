@@ -454,3 +454,25 @@ def test_own_program_editor(shell, ctx):
     prog = ProgramScreen(ctx)
     check_tree(prog.control)
     check_tree(LibraryScreen(ctx).control)
+
+
+def test_update_check(tmp_path, monkeypatch):
+    from calorie_app import updates
+    from calorie_app.mobile import more, views
+    from calorie_app.ui.common import AppContext
+    page, opened = Page(), []
+    ctx = AppContext(page, Database(tmp_path / "u.db"), MagicMock())
+    info = {"tag": "v99.0", "notes": "New", "apk": f"{config.REPO_URL}/releases/download/v99.0/a.apk"}
+    monkeypatch.setattr(updates, "fetch_latest_release", lambda: info)
+    monkeypatch.setattr(views, "open_url", lambda p, url: opened.append(url))
+    asyncio.run(more.check_updates(ctx))
+    asyncio.run(more.check_updates(ctx))                       # the same day: not asked again
+    assert len(page.dialogs) == 1 and "99.0" in page.dialogs[0].title.value
+    page.dialogs[0].actions[1].on_click(None)
+    assert opened == [info["apk"]]
+    page.dialogs[0].actions[0].on_click(None)                  # Later: only a manual check shows it again
+    ctx.db.set_setting("update_checked", "0")
+    asyncio.run(more.check_updates(ctx))
+    assert len(page.dialogs) == 1
+    asyncio.run(more.check_updates(ctx, manual=True))
+    assert len(page.dialogs) == 2

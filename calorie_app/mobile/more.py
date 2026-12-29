@@ -2,12 +2,57 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+
 import flet as ft
 
 from ..config import APP_VERSION, DONATE_URL
 from ..ui.common import AppContext
 from ..units import LB_PER_KG
 from . import kit
+
+
+async def check_updates(ctx: AppContext, manual: bool = False) -> None:
+    """Phone: ask GitHub for a newer version (by itself at most once a day). The browser downloads the APK, Android installs it."""
+    from .. import updates
+    from .views import open_url
+    db, page = ctx.db, ctx.page
+    s = db.get_settings()
+    if not manual and (s.get("update_auto", "1") != "1" or time.time() - float(s.get("update_checked") or 0) < 86400):
+        return
+    try:
+        info = await asyncio.to_thread(updates.fetch_latest_release)
+    except Exception:
+        if manual:
+            ctx.toast("Couldn't reach GitHub. Check your internet connection.", error=True)
+        return
+    db.set_setting("update_checked", str(time.time()))
+    tag = info["tag"]
+    if not updates.is_newer(tag) or not info["apk"]:
+        if manual:
+            ctx.toast(f"You have the newest version ({APP_VERSION}).")
+        return
+    if not manual and s.get("update_skip") == tag:
+        return
+
+    def later(e):
+        db.set_setting("update_skip", tag)
+        page.pop_dialog()
+
+    def get(e):
+        page.pop_dialog()
+        open_url(page, info["apk"])
+    page.show_dialog(ft.AlertDialog(
+        title=ft.Text(f"Version {tag.lstrip('vV')} is available"),
+        content=ft.Column([
+            kit.muted(f"You have {APP_VERSION}."),
+            ft.Container(ft.Column([ft.Markdown(info["notes"] or "See the release page for what changed.")],
+                                   scroll=ft.ScrollMode.AUTO), height=220),
+            kit.muted("Your browser downloads it; open the file to install it over this one. Your data stays.")],
+            tight=True, spacing=8),
+        actions=[ft.TextButton("Later", on_click=later), ft.FilledButton("Download", icon=ft.Icons.DOWNLOAD, on_click=get)]))
+    page.update()
 
 
 class MoreScreen:
@@ -42,6 +87,12 @@ class MoreScreen:
                     kit.row("Units", trailing=kit.segmented([("metric", "Metric"), ("imperial", "Imperial")],
                                                             s.get("units", "metric"), self._units)),
                 ], "App"),
+                kit.list_card([
+                    kit.row("Check for updates", f"You have version {APP_VERSION}",
+                            on_click=lambda e: self.ctx.page.run_task(check_updates, self.ctx, True)),
+                    kit.row("Check by itself", "Once a day, when the app starts", trailing=ft.Switch(
+                        value=s.get("update_auto", "1") == "1",
+                        on_change=lambda e: self.ctx.db.set_setting("update_auto", "1" if e.control.value else "0")))], "Updates"),
                 kit.list_card([kit.row("Report a bug or idea", "Opens a GitHub issue with your text",
                                        on_click=lambda e: self._open_settings("report")),
                                kit.row("About & licences", "Version, data sources, where your data is",

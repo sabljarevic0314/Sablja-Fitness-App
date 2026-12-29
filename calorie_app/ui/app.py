@@ -119,8 +119,8 @@ async def main(page: ft.Page) -> None:
         status = ft.Text("Setting up your food database: ~48,000 foods from official government tables, "
                          "copied from the installer (first start only, a few seconds) ...",
                          text_align=ft.TextAlign.CENTER)
-        page.add(ft.Column([ft.ProgressRing(), status], horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                           alignment=ft.MainAxisAlignment.CENTER, expand=True))
+        page.add(shell.framed(ft.Column([ft.ProgressRing(), status], horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                                        alignment=ft.MainAxisAlignment.CENTER, expand=True)))
         page.update()
         await shell.show_window()
 
@@ -160,7 +160,7 @@ async def main(page: ft.Page) -> None:
     shell.after_setup = after_setup
     if settings.get("onboarded") != "1":
         from .onboarding import OnboardingView
-        page.add(OnboardingView(ctx, shell.after_setup).control)
+        page.add(shell.framed(OnboardingView(ctx, shell.after_setup).control))
         page.update()
         await shell.show_window()
         return

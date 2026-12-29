@@ -1,159 +1,214 @@
-"""Generate the app icon (sabre-skewer "S") as PNG + multi-size Windows .ico.
+"""Generate the app icon as PNG + multi-size Windows .ico: an orange ring on black and a sabre used as
+a kebab skewer across a big "S".
 
     .venv/Scripts/python tools/make_icon.py
 
-Design: orange rounded square, bold white S, a curved sabre used as a kebab skewer crossing it
-diagonally. Sizes <= 48 px get a simplified drawing (fewer, chunkier pieces) so it stays legible.
-Requires Pillow (dev-only dependency).
+Also assets/icon_android.png for the phone (background colour: pyproject.toml).
+Sizes <= 48 px get a simplified drawing. Requires Pillow (dev-only).
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets"
 FONT = Path(r"C:\Windows\Fonts\seguibl.ttf")  # Segoe UI Black
-
-ORANGE_TOP = (255, 145, 36)
-ORANGE_BOTTOM = (226, 64, 14)
-GOLD, GOLD_DARK = (255, 200, 61), (214, 146, 18)
-STEEL, STEEL_DARK = (246, 247, 250), (196, 202, 212)
-MEAT, MEAT_LIGHT, MEAT_MARK = (122, 60, 30), (152, 84, 46), (84, 38, 16)
-PEPPER, PEPPER_LIGHT = (88, 182, 60), (126, 211, 90)
-TOMATO, GRIP = (232, 66, 56), (52, 34, 28)
+SIZES = [16, 24, 32, 48, 64, 128, 256]
+GOLD, GOLD_DARK = (255, 200, 61), (206, 138, 16)
+STEEL, STEEL_SHADE = (255, 255, 255), (186, 198, 216)
 
 
-def _gradient(size: int) -> Image.Image:
-    """Diagonal top-left -> bottom-right gradient."""
-    g = Image.linear_gradient("L").resize((size * 2, size * 2)).rotate(45, resample=Image.BICUBIC)
-    g = g.crop((size // 2, size // 2, size // 2 + size, size // 2 + size))
-    return Image.composite(Image.new("RGB", (size, size), ORANGE_BOTTOM),
-                           Image.new("RGB", (size, size), ORANGE_TOP), g)
+class Canvas:
+    """Everything is placed in 1024 units. `full` shows more background around the tile: Android cuts its own shape
+    out of the picture, often a circle, so the drawing must stay in the middle."""
+
+    def __init__(self, size: int, full: bool):
+        self.simple, self.full = size <= 48, full
+        self.S = S = min(max(size * 4, 1024), 2048)
+        self.edge = 290 if full else 0
+        self.k = S / (1024 + 2 * self.edge)
+
+    def p(self, x, y):
+        return (x + self.edge) * self.k, (y + self.edge) * self.k
+
+    def layer(self):
+        return Image.new("RGBA", (self.S, self.S), (0, 0, 0, 0))
+
+    def mask(self):
+        return Image.new("L", (self.S, self.S), 0)
+
+    def vertical(self, stops):
+        """Top-to-bottom gradient; `stops` are (y, colour)."""
+        column = Image.new("RGB", (1, self.S))
+        for py in range(self.S):
+            y = py / self.k - self.edge
+            lo, hi = stops[0], stops[-1]
+            for a, b in zip(stops, stops[1:]):
+                if a[0] <= y <= b[0]:
+                    lo, hi = a, b
+                    break
+            f = min(max((y - lo[0]) / ((hi[0] - lo[0]) or 1), 0), 1)
+            column.putpixel((0, py), tuple(round(u + (v - u) * f) for u, v in zip(lo[1], hi[1])))
+        return column.resize((self.S, self.S)).convert("RGBA")
+
+    def grow(self, mask, r):
+        r *= self.k
+        return mask.filter(ImageFilter.GaussianBlur(r / 1.6)).point(lambda a: min(255, max(0, (a - 14) * 12)))
+
+    def put(self, img, mask, colour, opacity=1.0, blur=0, dx=0, dy=0):
+        """Paint `colour` through a mask."""
+        if blur:
+            mask = mask.filter(ImageFilter.GaussianBlur(blur * self.k))
+        lay = Image.new("RGBA", mask.size, colour + (0,))
+        lay.putalpha(mask.point(lambda a: int(a * opacity)))
+        img.alpha_composite(lay, (int(dx * self.k), int(dy * self.k)))
+
+    def letter(self, x=520, y=500):
+        """Mask of the big "S" shared by the Sablja apps."""
+        font = ImageFont.truetype(str(FONT), int((900 if self.simple else 790) * self.k))
+        m = self.mask()
+        ImageDraw.Draw(m).text(self.p(x if not self.simple else 512, y if not self.simple else 505), "S", font=font, anchor="mm", fill=255)
+        return m
+
+    def sabre(self, grip, angle=45, food=None):
+        """(coloured layer, blade mask). angle 45: the point is at the top right, 225: at the bottom left."""
+        lay, blade, simple = self.layer(), self.mask(), self.simple
+        d, b, k = ImageDraw.Draw(lay), ImageDraw.Draw(blade), self.k
+
+        def P(x, y):
+            return self.p(512 + x, 512 + y)
+        guard, tip = (-226, 520) if simple else (-236, 500)
+        wide, bend = 46 if simple else 27, 84
+
+        def axis(t):
+            return guard + (tip - guard) * t, -bend * t * t
+        steps = [i / 60 for i in range(61)]
+        spine, edge = [], []
+        for t in steps:
+            x, y = axis(t)
+            taper = 1.0 if t < 0.76 else max(0.0, 1 - (t - 0.76) / 0.24)
+            flare = 1.0 + 0.25 * max(0.0, 1 - abs(t - 0.76) / 0.16)
+            spine.append(P(x, y - wide * min(taper * 1.15, 1.0)))
+            edge.append(P(x, y + wide * flare * taper ** 0.7))
+        outline = spine + edge[::-1]
+        d.polygon(outline, fill=STEEL)
+        d.polygon([P(*axis(t)) for t in steps] + edge[::-1], fill=STEEL_SHADE)
+        b.polygon(outline, fill=255)
+        if food:
+            food(d, P, lambda x: axis((x - guard) / (tip - guard))[1], k, simple)
+        cw, ch = (58, 132) if simple else (36, 98)
+        d.rounded_rectangle([P(guard - cw, -ch), P(guard, ch)], radius=cw * k / 2, fill=GOLD)
+        end = guard - cw - (128 if simple else 142)
+        g = 44 if simple else 27
+        d.rounded_rectangle([P(end, -g), P(guard - cw + 4, g)], radius=10 * k, fill=grip)
+        if not simple:
+            for x in range(end + 30, guard - cw - 12, 34):
+                d.line([P(x - 9, -g + 3), P(x + 9, g - 3)], fill=GOLD, width=int(9 * k))
+        pm = 50 if simple else 34
+        d.ellipse([P(end - pm, -pm), P(end + pm * 0.7, pm)], fill=GOLD)
+        q = (guard - cw / 2, ch - 14), ((guard + end) / 2 - 30, ch + 82), (end - 6, pm - 8)
+        d.line([P(*((1 - t) ** 2 * q[0][i] + 2 * (1 - t) * t * q[1][i] + t * t * q[2][i] for i in (0, 1))) for t in steps],
+               fill=GOLD, width=int((40 if simple else 24) * k), joint="curve")
+
+        def turn(im):
+            return im.rotate(angle, resample=Image.BICUBIC, center=self.p(512, 512))
+        return turn(lay), turn(blade)
+
+    def finish(self, img, rim=None):
+        """Round the corners, except for the phone, which does that itself."""
+        if self.full:
+            return img
+        margin, radius = (16, 210) if self.simple else (48, 230)
+
+        def tile(m, r):
+            t = self.mask()
+            ImageDraw.Draw(t).rounded_rectangle([self.p(m, m), self.p(1024 - m, 1024 - m)], radius=r * self.k, fill=255)
+            return t
+        mask = tile(margin, radius)
+        if rim and not self.simple:
+            self.put(img, ImageChops.subtract(mask, tile(margin + 12, radius - 12)), rim)
+        img.putalpha(mask)
+        return img
+
+# ----- this app's drawing -----
+INK, LINE = (14, 12, 12), (255, 122, 20)
+MEAT, MEAT_LIGHT, MEAT_MARK = (140, 68, 34), (186, 104, 56), (92, 40, 16)
 
 
-def _skewer(S: int, simple: bool) -> Image.Image:
-    """Skewer drawn horizontally (tip left, hilt right) in 1024-unit coords, then rotated 45 deg."""
-    k = S / 1024
-    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy = 512, 512
+def _ring(c: Canvas) -> Image.Image:
+    """Black with an orange circle, like the app's calorie ring."""
+    img = c.vertical([(0, (30, 27, 27)), (1024, (12, 10, 10))])
+    if not c.simple:
+        r = 400
+        ImageDraw.Draw(img).ellipse([c.p(512 - r, 512 - r), c.p(512 + r, 512 + r)], outline=LINE, width=int(46 * c.k))
+    return img
 
-    def P(x, y):  # local -> pixel
-        return ((cx + x) * k, (cy + y) * k)
 
-    tip, guard = -390, 190
-    half = 24 if simple else 15
+def _food(d, P, axis, k, simple):
+    """Meat, tomato and peppers on the blade, each with a dark rim."""
+    rim = 12
 
-    def curve(x):  # gentle sabre curve: 0 at the guard, rising towards the tip
-        t = (guard - x) / (guard - tip)
-        return -38 * t * t
+    def box(x, w, h, r, fill):
+        y = axis(x)
+        d.rounded_rectangle([P(x - w / 2 - rim, y - h / 2 - rim), P(x + w / 2 + rim, y + h / 2 + rim)], radius=(r + rim) * k, fill=INK)
+        d.rounded_rectangle([P(x - w / 2, y - h / 2), P(x + w / 2, y + h / 2)], radius=r * k, fill=fill)
 
-    # blade (two-tone: bright spine, darker edge) with a pointed tip
-    xs = list(range(tip + 50, guard + 1, 10))
-    top = [P(x, curve(x) - half) for x in xs]
-    bottom = [P(x, curve(x) + half) for x in reversed(xs)]
-    tip_pt = P(tip, curve(tip) - half * 0.4)
-    d.polygon([tip_pt, *top, *bottom], fill=STEEL)
-    d.polygon([tip_pt, *[P(x, curve(x)) for x in xs], *bottom], fill=STEEL_DARK)
-
-    # food pieces along the blade
     def meat(x, s):
-        y = curve(x)
-        r = s * 0.2
-        d.rounded_rectangle([P(x - s / 2, y - s / 2), P(x + s / 2, y + s / 2)], radius=r * k, fill=MEAT)
+        y = axis(x)
+        box(x, s, s, s * 0.22, MEAT)
         if not simple:
-            i = s * 0.36
-            d.rounded_rectangle([P(x - i - 6, y - i - 6), P(x + i - 10, y + i - 10)], radius=r * 0.8 * k,
-                                fill=MEAT_LIGHT)
-            for dx in (-s * 0.17, s * 0.17):  # grill marks (look diagonal after rotation)
-                d.line([P(x + dx, y - s * 0.3), P(x + dx, y + s * 0.3)], fill=MEAT_MARK, width=int(13 * k))
-
-    def pepper(x, w, h):
-        y = curve(x)
-        d.rounded_rectangle([P(x - w / 2, y - h / 2), P(x + w / 2, y + h / 2)], radius=w * 0.42 * k, fill=PEPPER)
-        if not simple:
-            d.rounded_rectangle([P(x - w * 0.18, y - h * 0.38), P(x + w * 0.12, y + h * 0.3)],
-                                radius=w * 0.2 * k, fill=PEPPER_LIGHT)
+            d.rounded_rectangle([P(x - s * 0.42, y - s * 0.42), P(x + s * 0.3, y + s * 0.3)], radius=s * 0.16 * k, fill=MEAT_LIGHT)
+            for dx in (-0.2, 0.08):
+                d.line([P(x + s * dx, y - s * 0.3), P(x + s * dx, y + s * 0.3)], fill=MEAT_MARK, width=int(13 * k))
 
     def tomato(x, r):
-        y = curve(x)
-        d.ellipse([P(x - r, y - r), P(x + r, y + r)], fill=TOMATO)
+        y = axis(x)
+        d.ellipse([P(x - r - rim, y - r - rim), P(x + r + rim, y + r + rim)], fill=INK)
+        d.ellipse([P(x - r, y - r), P(x + r, y + r)], fill=(240, 44, 50))
         if not simple:
-            d.ellipse([P(x - r * 0.55, y - r * 0.6), P(x - r * 0.1, y - r * 0.25)], fill=(255, 255, 255, 150))
-
+            d.ellipse([P(x - r * 0.6, y - r * 0.62), P(x - r * 0.1, y - r * 0.2)], fill=(255, 176, 170))
     if simple:
-        meat(-230, 150); pepper(-75, 70, 150); meat(80, 150)
+        meat(-90, 170)
+        tomato(70, 80)
+        box(200, 70, 170, 34, (70, 200, 70))
     else:
-        meat(-250, 122); tomato(-140, 50); meat(-30, 122); pepper(80, 58, 126)
-
-    # hilt: cross-guard, grip with gold bands, pommel, knuckle-bow
-    gw = 30 if simple else 26
-    gh = 82 if simple else 74
-    d.rounded_rectangle([P(guard, -gh), P(guard + gw, gh)], radius=10 * k, fill=GOLD)
-    grip_end = guard + gw + (95 if simple else 110)
-    gr = 26 if simple else 20
-    d.rounded_rectangle([P(guard + gw - 2, -gr), P(grip_end, gr)], radius=6 * k, fill=GRIP)
-    if not simple:
-        for bx in range(guard + gw + 22, grip_end - 10, 30):
-            d.line([P(bx - 8, -gr + 2), P(bx + 8, gr - 2)], fill=GOLD_DARK, width=int(6 * k))
-    pr = 28 if simple else 22
-    d.ellipse([P(grip_end - 4, -pr), P(grip_end - 4 + 2 * pr, pr)], fill=GOLD)
-    # knuckle-bow: quadratic curve from bottom of the guard to the pommel
-    p0, p1, p2 = (guard + gw / 2, gh - 6), ((guard + grip_end) / 2 + 10, gh + 70), (grip_end + pr - 6, pr - 4)
-    pts = []
-    for i in range(31):
-        t = i / 30
-        pts.append(P((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
-                     (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]))
-    d.line(pts, fill=GOLD, width=int((24 if simple else 18) * k), joint="curve")
-
-    return layer.rotate(45, resample=Image.BICUBIC, center=(cx * k, cy * k))
+        box(-156, 48, 124, 24, (255, 206, 40))
+        meat(-56, 112)
+        tomato(56, 50)
+        box(146, 48, 128, 24, (76, 204, 76))
+        meat(244, 106)
 
 
-def render(size: int) -> Image.Image:
-    simple = size <= 48
-    S = max(size * 4, 1024)  # supersample, then downscale for clean anti-aliasing
-    k = S / 1024
-    margin, radius = (24, 210) if simple else (56, 230)
-
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([margin * k, margin * k, S - margin * k, S - margin * k],
-                                           radius=radius * k, fill=255)
-    img.paste(_gradient(S), (0, 0), mask)
-
-    # the S, with a soft shadow for depth
-    font = ImageFont.truetype(str(FONT), int((860 if simple else 760) * k))
-    pos = (S / 2, S / 2 + (0 if simple else 10 * k))
-    sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).text((pos[0], pos[1] + 14 * k), "S", font=font, anchor="mm", fill=(120, 30, 0, 90))
-    img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(12 * k)))
-    ImageDraw.Draw(img).text(pos, "S", font=font, anchor="mm", fill=(255, 255, 255, 255))
-
-    # skewer with a drop shadow so it separates from the white S
-    sk = _skewer(S, simple)
-    shadow = Image.new("RGBA", (S, S), (90, 25, 0, 0))
-    shadow.putalpha(sk.getchannel("A").point(lambda a: a * 0.45))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(10 * k))
-    img.alpha_composite(shadow, (int(8 * k), int(14 * k)))
-    img.alpha_composite(sk)
-
-    img.putalpha(Image.composite(img.getchannel("A"), Image.new("L", (S, S), 0), mask))  # clip to the tile
-    return img.resize((size, size), Image.LANCZOS)
+def render(size: int, full: bool = False) -> Image.Image:
+    c = Canvas(size, full)
+    simple = c.simple
+    img = _ring(c)
+    letter = c.letter()
+    sabre, blade = c.sabre(grip=INK, food=_food)
+    ink = c.grow(letter, 34 if simple else 24)
+    c.put(img, ink, INK)
+    face = c.vertical([(240, (255, 190, 50)), (520, (255, 132, 24)), (790, (244, 84, 6))])
+    face.putalpha(letter)
+    img.alpha_composite(face)
+    edge = c.grow(sabre.getchannel("A"), 24 if simple else 13)
+    c.put(img, edge, INK, 0.5, blur=14, dx=6, dy=14)
+    c.put(img, edge, INK)
+    img.alpha_composite(sabre)
+    return c.finish(img, LINE).resize((size, size), Image.LANCZOS)
 
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     big = render(1024)
     big.save(OUT / "icon.png")
-    sizes = [16, 24, 32, 48, 64, 128, 256]
-    frames = {s: render(s) for s in sizes}
-    frames[256].save(OUT / "icon.ico", sizes=[(s, s) for s in sizes],
-                     append_images=[frames[s] for s in sizes if s != 256])
-    # preview sheet
+    full = render(1024, full=True)
+    full.save(OUT / "icon_android.png")          # to the edges: the phone cuts its own shape
+    frames = {s: render(s) for s in SIZES}
+    frames[256].save(OUT / "icon.ico", sizes=[(s, s) for s in SIZES], append_images=[frames[s] for s in SIZES if s != 256])
     sheet = Image.new("RGBA", (1024 + 40 + 256 + 20, 1024), (255, 255, 255, 255))
     sheet.alpha_composite(big, (0, 0))
     y = 20
@@ -161,7 +216,7 @@ def main() -> None:
         sheet.alpha_composite(frames[s], (1064, y))
         y += s + 20
     sheet.save(ROOT / "tools" / "icon_preview.png")
-    print("wrote", ", ".join(p.name for p in OUT.iterdir()))
+    print("wrote", ", ".join(p.name for p in OUT.iterdir() if p.is_file()))
 
 
 if __name__ == "__main__":

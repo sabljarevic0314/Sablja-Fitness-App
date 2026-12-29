@@ -67,17 +67,19 @@ def is_installed() -> bool:
 
 
 def fetch_latest_release() -> dict:
-    """Latest public GitHub release as {tag, page, notes, asset}. Blocking - run in a thread."""
+    """Latest public GitHub release as {tag, page, notes, asset, apk}. Blocking - run in a thread."""
     import httpx
     r = httpx.get(GITHUB_API, headers=_UA, timeout=12, follow_redirects=True)
     r.raise_for_status()
     j = r.json()
     asset = next((a for a in (j.get("assets") or [])
                   if str(a.get("name") or "").lower() == UPDATE_ASSET.lower()), None)
+    apk = next((str(a.get("browser_download_url") or "") for a in (j.get("assets") or [])
+                if str(a.get("name") or "").lower().endswith(".apk")), "")
     return {"tag": str(j.get("tag_name") or "").strip(),
             "page": j.get("html_url") or f"{REPO_URL}/releases/latest",
             "notes": str(j.get("body") or "").strip()[:4000],
-            "asset": asset or {}}
+            "asset": asset or {}, "apk": apk if apk.startswith(f"{REPO_URL}/releases/download/") else ""}
 
 
 def download_installer(info: dict, progress=None) -> Path:

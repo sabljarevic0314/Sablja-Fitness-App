@@ -219,3 +219,7 @@ async def main(page: ft.Page) -> None:
     shell.index = names.index(start) if start in names else 0
     shell.build()
     page.update()
+    if not start:
+        from .more import check_updates
+        await asyncio.sleep(4)
+        await check_updates(ctx)   # silent, at most once a day

@@ -113,7 +113,7 @@ class PhoneFoodsView(FoodsView):
 
 class PhoneSettingsView(SettingsView):
     """Report a bug, about and reset. Theme and support live on the More tab; no Windows reminders,
-    autostart or installer updates on the phone."""
+    autostart or installer updates on the phone (its own update check is in more.py)."""
 
     def __init__(self, ctx, rerun_setup=None, part: str = "report"):
         self.part = part   # "report" (bug / idea form) or "about" (version, licences, data folder)

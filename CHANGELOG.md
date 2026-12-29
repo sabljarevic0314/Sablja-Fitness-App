@@ -2,6 +2,7 @@
 
 ## Releases
 
+- **v2.1.0 (2026-12-29):** No Windows title bar: minimize, maximize and close sit in the app's own top row (the Borderless mode is gone, it looked the same). New orange and black icon; the Android icon fills the whole shape. The phone app tells you about new versions (More > Updates).
 - **v2.0.0 (2026-12-18):** Windows app rebuilt on the phone app's screens (`calorie_app/desktop/`): side menu Today · Lifting · Cardio · Progress · Insights · More, two-column pages, right-hand panel for Log food / exercises / reminders, Mini window = phone layout, Cardio activity library, Lifting week tiles with "Up next". First Android APK (`calorie_app/mobile/`): phone-first logging, lifting week with programs and personal records, cardio reminders. Microsoft Store (MSIX) build has no own update check.
 - **v1.2.2 (2026-11-30):** Faster start-up (lazy imports, direct seed DB copy on first run).
 - **v1.2.1 (2026-11-30):** Public repository, free personal-use licence, GitHub updates/issues, Ko-fi donations.
@@ -14,4 +15,4 @@
 ## Roadmap & declined ideas
 
 - **Declined by owner (do not add unless asked):** barcode lookup, body measurements, weekly summary, multi-language translations, auto backups, intermittent fasting.
-- **Not yet checked in a real window:** Borderless and Full screen modes.
+- **Not yet checked in a real window:** Full screen mode.

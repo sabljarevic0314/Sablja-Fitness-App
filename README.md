@@ -36,7 +36,7 @@ the new files. Later versions install from inside the app: More -> Updates -> Ch
 User data is stored in `%LOCALAPPDATA%\Sablja Fitness App`. All food databases come
 pre-imported in the installer, so nothing is downloaded after installing.
 
-**Android:** download **`SabljaFitnessApp-2.0.0.apk`** from the same release and open it (Android asks to allow
+**Android:** download **`SabljaFitnessApp-2.1.0.apk`** from the same release and open it (Android asks to allow
 installing from outside the Play Store). Data stays inside the app, so back up before uninstalling.
 
 ## Run from source
@@ -63,7 +63,7 @@ Android APK (needs no Visual Studio):
 ```
 
 The Android app has its own phone-first screens (same food data and calculations) and cardio reminders as phone
-notifications, but no in-app updater, and does not sync with the PC - move data between them with
+notifications, tells you about new versions (More -> Updates; the browser downloads the APK), and does not sync with the PC - move data between them with
 More -> *Back up everything* / *Restore a backup*.
 
 ## Support the app
